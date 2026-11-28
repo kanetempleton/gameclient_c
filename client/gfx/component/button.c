@@ -59,20 +59,20 @@ char* getImagePath(Button* b) {
 }
 
 void renderButton_old(Button* b, SDL_Renderer* renderer) {
-    if (b==NULL)
+    if (b==NULL || !*(b->isVisible))
         return;
-    if (*(b->needsUpdate)&&*(b->isVisible)) {
-        SDL_Surface* buttonSurface;
-        buttonSurface = IMG_Load(getImagePath(b));
+    if (!*(b->imageLoaded)) { //load the picture once, not every frame
+        SDL_Surface* buttonSurface = IMG_Load(getImagePath(b));
+        if (buttonSurface == NULL)
+            return;
         *(b->width) = buttonSurface->w;
         *(b->height) = buttonSurface->h;
-        SDL_Rect buttonRect = {*(b->absX),*(b->absY),*(b->width),*(b->height)};
-        SDL_Texture* buttonTexture = SDL_CreateTextureFromSurface(renderer,buttonSurface);
+        b->buttonImage = SDL_CreateTextureFromSurface(renderer,buttonSurface);
         SDL_FreeSurface(buttonSurface);
-        SDL_RenderCopy(renderer,buttonTexture,NULL,&buttonRect);
-        SDL_DestroyTexture(buttonTexture);
-        //*(b->needsUpdate) = 0;
+        *(b->imageLoaded) = 1;
     }
+    SDL_Rect buttonRect = {*(b->absX),*(b->absY),*(b->width),*(b->height)};
+    SDL_RenderCopy(renderer,b->buttonImage,NULL,&buttonRect);
 }
 
 void renderButton(Button* b, SDL_Renderer* r) {

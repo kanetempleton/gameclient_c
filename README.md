@@ -1,42 +1,108 @@
-NOTE: ALL CODE AND FILES FOR THIS PROJECT ARE LOCATED INSIDE OF THE "client" DIRECTORY. IGNORE THE OTHER FILES AND DIRECTORIES IN THE MAIN DIRECTORY BECAUSE THEY WERE UPLOADED THERE BY MISTAKE.
+# Multiplayer C Game: Client
 
-# client_c
-multiplayer game client written in C using SDL2
+**▶ Play it in your browser: [kanetempleton.com/play](https://kanetempleton.com/play)**
 
+This is the client for a small 2D multiplayer game I wrote from scratch in C with SDL2 in 2019. The same C code builds as a desktop app and, compiled with Emscripten, as WebAssembly in a web page. Since 2026 it's a free-for-all world builder:
 
+- anyone can build on blank parts of the map
+- players draw their own tiles and NPCs in a pixel art editor
+- players write what their NPCs say
 
-to run:
+The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 
-open terminal/command prompt
+![Screenshots: talking to an NPC, the map editor, the pixel art editor and the world map](docs/screenshots.png)
 
-0. run the server first (see readme file in the server folder)
-1. cd to this directory (ex: "cd user/desktop/client")
-2. type "./compile.sh" (or copy and paste the entire file into the terminal window)
-3. type "./main" to run the server
+> All of the client's code is in the `client/` folder. The files at the top level of this repo were uploaded there by mistake in 2019 and aren't used.
 
-* server must be online before the client can run, so run this program first!
-* note that if using a windows computer, you may need to change all forward slashes '/' to back slashes '\' in compile.sh
+## Playing
 
-** YOU MAY NEED THE SDL2 LIBRARY INSTALLED ON YOUR COMPUTER TO SUCCESSFULLY COMPILE THIS
-- try skipping step 2 if you are on a mac and see if the already-compiled output files will run fine
-- if this doesn't work and you're determined to run it, google how to intsall SDL2
+| | |
+|--|--|
+| Log in | type a username, **Tab**, a password, click **Enter**. A new username creates an account. |
+| Move | arrow keys |
+| Chat | type, then **Enter** (players in the same chunk see it) |
+| Talk to an NPC | click it |
+| World map | the map icon (top right). Click a chunk, then **Travel here** |
 
+### Building
 
-## Browser version (2026 update)
+Click **Open Map Editor** in the panel at the bottom right.
 
-The client also builds to WebAssembly with Emscripten and runs in a web page
-(kanetempleton.com/play):
+- **Painting tiles**
+  - Pick a tile from the drop-down list. You can type to search it.
+  - Then paint: click or drag to **Paint**, **Fill** an area, or **Pick** a tile from the map.
+  - **Save** sends the chunk to the server. **Revert** throws your changes away.
+- **Who can build where.** The banner at the top of the map tells you whether you can edit the chunk you're in:
+  - **Blank:** anyone can build here.
+  - **Yours:** you built it.
+  - **Admin:** you're an admin.
+  - **Locked:** built by someone else.
+- **Create Tile** opens the pixel art editor:
+  - 32×32 pixels and a 64-colour palette
+  - pencil, fill, eraser and colour picker tools
+  - undo (Ctrl+Z), flip, and a tiled preview
+  - "start from an existing tile", which copies one in to edit
+  - You give the tile a name and choose whether players can walk on it.
+- **NPCs >** switches the panel to NPCs:
+  - **Create NPC** draws a character and sets its level, hitpoints and options.
+  - **Spawn NPC** places it with a click, then offers the dialogue editor.
+  - Click an NPC you placed to edit what it says or remove it.
+
+## Building the client
+
+All the code is in `client/`.
+
+**Desktop** (macOS or Linux, needs SDL2, SDL2_image and SDL2_ttf):
+
+```
+brew install sdl2 sdl2_image sdl2_ttf          # macOS
+sudo apt-get install libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev   # Debian/Ubuntu
+
+cd client
+./compile.sh
+GAME_HOST=127.0.0.1 GAME_PORT=10000 ./main
+```
+
+Run a [server](https://github.com/kanetempleton/gameserver_c) first.
+
+**Browser** (WebAssembly):
 
 ```
 brew install emscripten     # once
 cd client
-./build_web.sh              # writes web/game.js, game.wasm, game.data
+./build_web.sh              # writes web/game.js, web/game.wasm, web/game.data
 ```
 
-In the browser the socket becomes a WebSocket to the URL the page sets in
-`Module.websocket.url`; the website relays it to the game server. Networking
-runs on the main loop instead of a thread there (see `net/client.c`).
+The page sets `Module.websocket.url`. Emscripten turns the game's TCP socket into a WebSocket to that URL, and the website relays it to the game server. See [`/play`](https://kanetempleton.com/play) for a working page.
 
-The native build still works (`./compile.sh`, needs SDL2, SDL2_image and
-SDL2_ttf, e.g. `brew install sdl2 sdl2_image sdl2_ttf`). Set `GAME_HOST` /
-`GAME_PORT` to connect somewhere other than 127.0.0.1:10000.
+## How the code is laid out
+
+```
+client/
+  main.c                     connect, then run the GUI loop
+  net/client.c               socket I/O, polled once per frame, '\0'-framed messages
+  net/communication/         message parsing (HandleReplies.c) and sending
+  gfx/GUI.c                  SDL window, event loop
+  gfx/state/login/           login screen
+  gfx/state/game/            the game screen: map, HUD, chat box
+  gfx/state/game/builder/    map editor, pixel art editor, NPCs, dialogue, world map
+  gfx/ui/                    small immediate-mode UI toolkit, palette and art, tile/NPC library
+  data/assets/               PNGs and fonts (bundled into game.data for the web)
+```
+
+Some notes on how it works:
+
+- **Networking.** The game is single-threaded. The GUI loop calls `clientPoll()` every frame, so network replies can safely change what's on screen. This is also how it runs in the browser, which has no threads.
+- **Builder windows.** These use a small immediate-mode toolkit (`gfx/ui/UI.c`): buttons, text fields, drop-down lists, toasts and overlays. A widget draws itself and reports clicks in the same call.
+- **Player-made pixel art** travels as 1024 characters, one per pixel, each naming one of 64 palette colours. The palette was taken from the colours in the original hand-drawn tiles and sprites.
+- **Art is fetched on demand** and cached. Requests are batched and throttled, because the website's relay disconnects clients that send more than 60 messages a second.
+
+## History
+
+I started this in May 2019 to get good at C. The development blog is on [kanetempleton.com/gamedevc](https://kanetempleton.com/gamedevc).
+
+In 2026 I brought it back:
+
+- **Browser build:** a WebAssembly version with a WebSocket connection.
+- **Bug fixes:** memory and crash bugs, such as buffer overflows in text rendering and the login screen.
+- **New features:** the builder, the NPC art and dialogue, and the world map.

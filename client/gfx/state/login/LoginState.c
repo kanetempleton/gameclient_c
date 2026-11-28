@@ -88,11 +88,13 @@ void renderLoginState(LoginState* state, TTF_Font* font, SDL_Color color, int te
     SDL_Rect infoRect0 = {180,220,100,50};
     SDL_Rect infoRect = {250,220,100,50};
 
-    SDL_Surface* Loading_Surf = IMG_Load("data/assets/background.png"); //TODO: init the background in init method so we dont have to do it over and over again
-    SDL_Texture* Background_Tx = SDL_CreateTextureFromSurface(state->stateRenderer, Loading_Surf);
-    SDL_FreeSurface(Loading_Surf);
+    static SDL_Texture* Background_Tx = NULL; //loaded once, not every frame
+    if (Background_Tx == NULL) {
+        SDL_Surface* Loading_Surf = IMG_Load("data/assets/background.png");
+        Background_Tx = SDL_CreateTextureFromSurface(state->stateRenderer, Loading_Surf);
+        SDL_FreeSurface(Loading_Surf);
+    }
     SDL_RenderCopy(state->stateRenderer,Background_Tx,NULL,NULL);
-    SDL_DestroyTexture(Background_Tx);
     //SDL_Surface* loginTextSurface = TTF_RenderText_Solid(Arial,state->usernameText->build,White);
     if (strlen(state->infoText)>=40) {
         TTF_SizeText(font,state->infoText,&infoRect0.w,&infoRect0.h);
@@ -111,20 +113,30 @@ void renderLoginState(LoginState* state, TTF_Font* font, SDL_Color color, int te
         SDL_DestroyTexture(infoTexture);
     }
     if (textUpdateRequired == 1) {
-        SDL_Surface* userSurface = TTF_RenderText_Solid(font,state->usernameText->build,White);
-        state->usernameTexture = SDL_CreateTextureFromSurface(state->stateRenderer,userSurface);
-        TTF_SizeText(font,state->usernameText->build,(state->userWidth),(state->userHeight));
-        SDL_FreeSurface(userSurface);
-
-        char * pwdHidden = malloc(sizeof(char)*strlen(state->passwordText->build));
-        strcpy(pwdHidden,"*");
-        for (int i=1; i<strlen(state->passwordText->build); i++)
-            strcat(pwdHidden,"*");
-        SDL_Surface* passwordSurface = TTF_RenderText_Solid(font,pwdHidden,White);
-        state->passwordTexture = SDL_CreateTextureFromSurface(state->stateRenderer,passwordSurface);
-        TTF_SizeText(font,state->passwordText->build,state->passWidth,state->passHeight);
-        SDL_FreeSurface(passwordSurface);
-        //textUpdateRequired=0;
+        //redraw the typed username and the password as stars
+        if (state->usernameTexture) SDL_DestroyTexture(state->usernameTexture);
+        if (state->passwordTexture) SDL_DestroyTexture(state->passwordTexture);
+        state->usernameTexture = NULL;
+        state->passwordTexture = NULL;
+        *(state->userWidth) = *(state->userHeight) = 0;
+        *(state->passWidth) = *(state->passHeight) = 0;
+        if (state->usernameText->build[0]) {
+            SDL_Surface* userSurface = TTF_RenderText_Solid(font,state->usernameText->build,White);
+            state->usernameTexture = SDL_CreateTextureFromSurface(state->stateRenderer,userSurface);
+            TTF_SizeText(font,state->usernameText->build,(state->userWidth),(state->userHeight));
+            SDL_FreeSurface(userSurface);
+        }
+        size_t plen = strlen(state->passwordText->build);
+        if (plen > 0) {
+            char pwdHidden[64];
+            if (plen > sizeof(pwdHidden)-1) plen = sizeof(pwdHidden)-1;
+            memset(pwdHidden,'*',plen);
+            pwdHidden[plen] = '\0';
+            SDL_Surface* passwordSurface = TTF_RenderText_Solid(font,pwdHidden,White);
+            state->passwordTexture = SDL_CreateTextureFromSurface(state->stateRenderer,passwordSurface);
+            TTF_SizeText(font,pwdHidden,state->passWidth,state->passHeight);
+            SDL_FreeSurface(passwordSurface);
+        }
     }
     renderButton_old(state->buttons[0],state->stateRenderer);
     renderButton_old(state->buttons[1],state->stateRenderer);

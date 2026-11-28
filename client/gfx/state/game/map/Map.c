@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../../ui/Library.h"
 
 Map* newMap() {
     return (Map*)malloc(sizeof(Map));
@@ -52,11 +53,9 @@ int computeMapDataSection(int x, int y) {
 
 void initMap(Map* m, SDL_Renderer* r) {
     printf("initializing map... ");
-    m->mapstring = malloc(MAP_WIDTH*MAP_HEIGHT*3);
-    for (int i=0; i<MAP_WIDTH*MAP_HEIGHT*3; i++) {
-        *(m->mapstring+i) = '0';
-    }
-    printf("mapstring created as empty. it is length %lu and is:\n <%s>\n",strlen(m->mapstring),m->mapstring);
+    m->mapstring = malloc(MAP_WIDTH*MAP_HEIGHT*3+1); //+1: it's a C string
+    memset(m->mapstring,'0',MAP_WIDTH*MAP_HEIGHT*3);
+    m->mapstring[MAP_WIDTH*MAP_HEIGHT*3] = '\0';
     /*m->mapstring =  "00b00b00b00b00b00b00b00b00b00b00b00b00b00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00a00a00a00a00a00a00a00a00a00a00a00a00b00b00b00b00b00b00b00b00b00b00b00b00b00b00b";*/
     //printf("strlen of mapstring %lu\n",strlen(m->mapstring));
     m->renderer = r;
@@ -89,7 +88,13 @@ void initMap(Map* m, SDL_Renderer* r) {
 }
 
 void updateMapString(Map* m, char* changeTo) {
-    strcpy(m->mapstring,changeTo);
+    //exactly MAP_WIDTH*MAP_HEIGHT*3 characters; short data is padded with blank tiles
+    int n = (int)strlen(changeTo);
+    if (n > MAP_WIDTH*MAP_HEIGHT*3)
+        n = MAP_WIDTH*MAP_HEIGHT*3;
+    memset(m->mapstring,'0',MAP_WIDTH*MAP_HEIGHT*3);
+    memcpy(m->mapstring,changeTo,n);
+    m->mapstring[MAP_WIDTH*MAP_HEIGHT*3] = '\0';
 }
 
 void clearRenderMapData(Map* m) {
@@ -102,75 +107,27 @@ void clearRenderMapData(Map* m) {
 
 
 void renderMap(Map* m, Player* p) {
-    //pthread_mutex_lock(&guiLock);
     if (m==NULL)
         return;
-    int x = *(p->absX);
-    int y = *(p->absY);
-    int scrX = x/TILE_SIZE;
-    int scrY = y/TILE_SIZE;
-    int offX = x%TILE_SIZE;
-    int offY = y%TILE_SIZE;
-    char curTile[4];
     int c = 0;
     for (int i=0; i<MAP_HEIGHT; i++) {
         for (int j=0; j<MAP_WIDTH; j++) {
             SDL_Rect rendAt = {j*TILE_SIZE,i*TILE_SIZE,TILE_SIZE,TILE_SIZE};
-            curTile[0] = *(m->mapstring+c);
-            curTile[1] = *(m->mapstring+c+1);
-            curTile[2] = *(m->mapstring+c+2);
-            curTile[3] = '\0';
+            char curTile[4] = {m->mapstring[c], m->mapstring[c+1], m->mapstring[c+2], '\0'};
             c=c+3;
-
-            //printf("curtile:%s\n",curTile);
-            int index = loadTile(m,curTile);
-
-            /*SDL_Surface* tileSurface = IMG_Load("gfx/assets/map/00a.png");
-            m->tileTexture[i][j] = SDL_CreateTextureFromSurface(m->renderer,tileSurface);
-            SDL_FreeSurface(tileSurface);*/
-            SDL_RenderCopy(m->renderer,m->tileCache[index]->tileTexture,NULL,&rendAt);
-
-            if (*(m->rendPlayers[j][i])>-1) {
-                /*curTile[0] = '0';
-                curTile[1] = '0';
-                curTile[2] = 'p';
-                curTile[3] = '\0';*/
+            //tiles come from the tile library (built-in PNGs or player-made art)
+            SDL_RenderCopy(m->renderer,tiles_texture((int)strtol(curTile,NULL,36)),NULL,&rendAt);
+            if (*(m->rendPlayers[j][i])>-1)
                 SDL_RenderCopy(m->renderer,m->otherPlayer,NULL,&rendAt);
-            }
-            //SDL_DestroyTexture(m->tileTexture[i][j]);
         }
     }
     renderPlayer(p);
-    //pthread_mutex_unlock(&guiLock);
-
 }
 
 
 void setTile(Map* m, int x, int y, char* changeTo) {
-    printf("trying to change to %s\n",changeTo);
+    if (x<0 || y<0 || x>=MAP_WIDTH || y>=MAP_HEIGHT || strlen(changeTo)<3)
+        return; //outside the map
     int offset = 3*y*MAP_WIDTH+3*x;
-    *(m->mapstring+offset) = *(changeTo);
-    *(m->mapstring+offset+1) = *(changeTo+1);
-    *(m->mapstring+offset+2) = *(changeTo+2);
-    strcpy(yourSettings->tempMapString,m->mapstring);
-}
-
-void getBase36(char* fill, int num) {
-    char ans[3];
-    int a = num;
-    while (a>0) {
-        int slot = 0;
-        int next = a/36;
-        while (next>0) {
-            next = next/36;
-            slot++;
-        }
-        int add = a/(pow(36,slot));
-        ans[slot]=add;
-
-    }
-    //a is 97
-    //z is 122
-
-    //46655
+    memcpy(m->mapstring+offset,changeTo,3);
 }

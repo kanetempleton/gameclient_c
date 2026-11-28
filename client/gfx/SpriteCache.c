@@ -24,24 +24,20 @@ void initGameSprite(GameSprite* s,SDL_Renderer* r,char* path,TTF_Font* font, SDL
     *(s->width) = -1;
     *(s->height) = -1;
     *(s->visible) = 0;
-    s->text = malloc(25);
-    s->font = malloc(sizeof(TTF_Font*));
+    s->text = calloc(1,1);
     s->color = malloc(sizeof(SDL_Color));
+    s->texture = NULL;
     if (strcmp(path,"NULL")==0) {
-        printf("NULLPAth\n");
-        SDL_Surface* spriteSurf = TTF_RenderText_Solid(font,"",col);
-        s->texture = SDL_CreateTextureFromSurface(r,spriteSurf);
-        SDL_FreeSurface(spriteSurf);
-        strcpy(s->text,"");
         s->font = font;
         *(s->color) = col;
         *(s->loaded)=1;
     }
     else {
         SDL_Surface* spriteSurf = IMG_Load(path);
-        s->texture = SDL_CreateTextureFromSurface(r,spriteSurf);
-        SDL_FreeSurface(spriteSurf);
-        strcpy(s->text,"");
+        if (spriteSurf) {
+            s->texture = SDL_CreateTextureFromSurface(r,spriteSurf);
+            SDL_FreeSurface(spriteSurf);
+        }
         s->font = font;
         *(s->color) = col;
         //SDL_QueryTexture(s->texture, NULL, NULL, &*(s->height), &(s->width));
@@ -172,19 +168,32 @@ char* infoBox_getSpritePath(int id) {
 }
 
 void renderSprite(GameSprite* s, SDL_Renderer* r) {
+    if (s->texture == NULL)
+        return;
     SDL_Rect rendAt = {*(s->absX),*(s->absY),*(s->width),*(s->height)};
     SDL_RenderCopy(r,s->texture,NULL,&rendAt);
 }
 
 void loadTextToSprite(GameSprite* s, SDL_Renderer* r, TTF_Font* font, SDL_Color col, char* txt) {
-    SDL_Surface* spriteSurf = TTF_RenderText_Solid(font,txt,col);
-    s->texture = SDL_CreateTextureFromSurface(r,spriteSurf);
-    strcpy(s->text,txt);
-    //s->text = txt;
+    //copy first: txt may be this sprite's own text
+    char* copy = strdup(txt ? txt : "");
+    free(s->text);
+    s->text = copy;                       //sized to fit (was a fixed 25 bytes)
+    if (s->texture)
+        SDL_DestroyTexture(s->texture);   //don't leak the old one
+    s->texture = NULL;
     s->font = font;
     *(s->color) = col;
+    *(s->width) = 0;
+    *(s->height) = 0;
+    if (copy[0] == '\0')
+        return;                           //SDL_ttf can't render empty text
+    SDL_Surface* spriteSurf = TTF_RenderText_Solid(font,copy,col);
+    if (spriteSurf == NULL)
+        return;
+    s->texture = SDL_CreateTextureFromSurface(r,spriteSurf);
     SDL_FreeSurface(spriteSurf);
-    TTF_SizeText(font,txt,&(*(s->width)),&(*(s->height)));
+    TTF_SizeText(font,copy,&(*(s->width)),&(*(s->height)));
 }
 
 void setSpriteText(GameSprite* s, char* txt) {

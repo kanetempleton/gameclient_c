@@ -113,7 +113,8 @@ void addEntryToInfoBox(InfoBox* b, char* from, char* msg) {
 }
 
 void renderInfoBox(InfoBox* b, SDL_Renderer* r) {
-    //"data/assets/interface/infobox.png";
+    SDL_Rect clip = {0,TILE_SIZE*MAP_HEIGHT,448,192}; //long lines stop at the box edge
+    SDL_RenderSetClipRect(r,&clip);
     renderSprite(yourPlayer->guiSprites->infoboxSprites[0],r);
     renderSprite(yourPlayer->guiSprites->infoboxSprites[1],r);
     //printf(yourPlayer->guiSprites->infoboxSprites);
@@ -125,7 +126,7 @@ void renderInfoBox(InfoBox* b, SDL_Renderer* r) {
         renderButton(b->buttons[i],r);
     }*/
     renderSprite(b->textSprite,r);
-    //renderSprite();
+    SDL_RenderSetClipRect(r,NULL);
 
 }
 
@@ -146,16 +147,36 @@ void processClicks_infoBox(InfoBox* b, int clickX, int clickY) {
     }*/
 }
 
+/* Chat typing. Letters arrive as text (so capitals and punctuation work);
+ * Enter and Backspace arrive as keys. */
+void infoBox_addText(InfoBox* b, const char* text) {
+    if (b == NULL || b->gameText == NULL)
+        return;
+    int changed = 0;
+    for (const char* t = text; *t; t++) {
+        unsigned char c = (unsigned char)*t;
+        if (c < 32 || c > 126 || c == ';')
+            continue;                       //";+;" separates message fields
+        int end = *(b->gameText->end);
+        if (end >= *(b->gameText->maxLength))
+            break;
+        b->gameText->build[end] = (char)c;
+        b->gameText->build[end + 1] = '\0';
+        *(b->gameText->end) = end + 1;
+        changed = 1;
+    }
+    if (changed)
+        setSpriteText(b->textSprite,b->gameText->build);
+}
+
 void processKeys_infoBox(InfoBox* b, int keyid) {
-    if (keyid==SDLK_RETURN) {
-        printf("send public chat %s\n",b->gameText->build);
-        sendPublicChat(b->gameText->build);
+    if (keyid==SDLK_RETURN || keyid==SDLK_KP_ENTER) {
+        if (*(b->gameText->end) > 0)
+            sendPublicChat(b->gameText->build);
         clearTextField(b->gameText);
         setSpriteText(b->textSprite,b->gameText->build);
-        //loadTextToSprite(b->textSprite,Main_Renderer,yourPlayer->guiSprites->AndaleMono,*(yourPlayer->guiSprites->Black),"");
-    } else {
-        addKey(b->gameText,keyid);
-        //loadTextToSprite(b->textSprite,Main_Renderer,yourPlayer->guiSprites->AndaleMono,*(yourPlayer->guiSprites->Black),b->gameText->build);
+    } else if (keyid==SDLK_BACKSPACE) {
+        delKey(b->gameText,1);
         setSpriteText(b->textSprite,b->gameText->build);
     }
 }

@@ -19,12 +19,9 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p web
 
-SOURCES="*.c gfx/*.c gfx/state/game/infobox/*.c gfx/text/*.c gfx/state/game/*.c \
-gfx/state/game/cpanel/*.c gfx/state/game/cpanel/cstate/*.c gfx/state/game/map/*.c \
-gfx/state/game/hud/*.c gfx/state/game/hud/menus/*.c gfx/state/game/entity/*.c \
-gfx/state/login/*.c gfx/component/*.c net/*.c net/communication/*.c util/*.c"
+SOURCES="*.c gfx/*.c gfx/ui/*.c gfx/text/*.c gfx/component/*.c gfx/state/login/*.c gfx/state/game/*.c gfx/state/game/builder/*.c gfx/state/game/infobox/*.c gfx/state/game/cpanel/*.c gfx/state/game/cpanel/cstate/*.c gfx/state/game/map/*.c gfx/state/game/hud/*.c gfx/state/game/hud/menus/*.c gfx/state/game/entity/*.c net/*.c net/communication/*.c util/*.c"
 
-emcc -O2 -fcommon $SOURCES \
+emcc -O2 -fcommon -w $SOURCES \
     -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sSDL2_IMAGE_FORMATS='["png","bmp"]' -sUSE_SDL_TTF=2 \
     -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 \
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=67108864 \

@@ -45,4 +45,5 @@ void addEntryToInfoBox(InfoBox* b, char* from, char* msg);
 void renderInfoBox(InfoBox* b, SDL_Renderer* r);
 void processClicks_infoBox(InfoBox* b, int clickX, int clickY);
 void processKeys_infoBox(InfoBox* b, int keyId);
+void infoBox_addText(InfoBox* b, const char* text);
 #endif

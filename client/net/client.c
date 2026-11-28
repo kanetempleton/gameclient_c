@@ -36,8 +36,8 @@ one.
 #define DEFAULT_HOST "127.0.0.1"
 #define DEFAULT_PORT 10000      /* the port client will be connecting to */
 
-#define MAXDATASIZE 1024        /* largest single message */
-#define RECV_BUFFER 8192        /* room for several messages at once */
+#define MAXDATASIZE 4000        /* largest single message (the website relay allows 4096) */
+#define RECV_BUFFER 65536       /* room for several messages at once */
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
@@ -115,8 +115,6 @@ int clientConnect() {
 static void sendNow(const char* msg) {
     if (send(sockfd, msg, strlen(msg) + 1, MSG_NOSIGNAL) == -1)
         perror("send error");
-    else
-        printf("sent {%s}\n", msg);
 }
 
 /* Reads whatever has arrived and hands each complete message to the reply
@@ -133,7 +131,7 @@ void clientPoll() {
 
     while (1) {
         int room = RECV_BUFFER - 1 - recvLen;
-        if (room <= 0) {            /* a runaway message: drop what we have */
+        if (room <= 0) {            /* one message bigger than the buffer: drop it */
             recvLen = 0;
             room = RECV_BUFFER - 1;
         }
@@ -141,22 +139,23 @@ void clientPoll() {
         if (got <= 0)
             break;                  /* nothing more right now */
         recvLen += got;
-    }
 
-    int start = 0;
-    for (int i = 0; i < recvLen; i++) {
-        if (recvBuffer[i] != '\0')
-            continue;
-        char* msg = recvBuffer + start;
-        start = i + 1;
-        if (*msg == '\0')
-            continue;
-        printf("<newmsg>%s</newmsg>\n", msg);
-        handleReply(activeClient->replyHandler, msg);
-    }
-    if (start > 0) {
-        memmove(recvBuffer, recvBuffer + start, recvLen - start);
-        recvLen -= start;
+        /* hand over every complete message before reading more, so a burst
+           of large messages (the world map) never overflows the buffer */
+        int start = 0;
+        for (int i = 0; i < recvLen; i++) {
+            if (recvBuffer[i] != '\0')
+                continue;
+            char* msg = recvBuffer + start;
+            start = i + 1;
+            if (*msg == '\0')
+                continue;
+            handleReply(activeClient->replyHandler, msg);
+        }
+        if (start > 0) {
+            memmove(recvBuffer, recvBuffer + start, recvLen - start);
+            recvLen -= start;
+        }
     }
 }
 
@@ -182,11 +181,5 @@ void sendMessage(char* send) {
         printf("message too long, not sent\n");
         return;
     }
-#ifdef __EMSCRIPTEN__
     sendNow(send);                  /* single-threaded: send right away */
-#else
-    pthread_mutex_lock(&clientLock); /* released by the network thread after sending */
-    strcpy(sendText,send);
-    sendReady = 1;
-#endif
 }

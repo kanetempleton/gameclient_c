@@ -15,7 +15,7 @@
 #define INVENTORY_MENU_ID 2
 #define EQUIPMENT_MENU_ID 3
 #define ADVENTURE_MENU_ID 4
-#define BLANK1_MENU_ID 5 //needs something
+#define WORLDMAP_MENU_ID 5 //opens the world map
 //bottom row
 #define CHAT_MENU_ID 6
 #define MUSIC_MENU_ID 7

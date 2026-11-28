@@ -1,0 +1,25 @@
+#ifndef H_BUILDERNET
+#define H_BUILDERNET
+/* Messages for the builder tools (see the server's Codes.h for the list). */
+
+/* splits s in place on the exact string delim; returns the piece count */
+int splitExact(char* s, const char* delim, char** out, int max);
+
+/* returns 1 if msg was a builder message (and handles it) */
+int builderNet_handle(char* msg);
+
+void net_requestCatalog(void);
+void net_pump(void);              /* call every frame: sends queued art requests */
+void net_resetQueues(void);
+void net_requestTileArt(int id);
+void net_requestNpcArt(int id);
+void net_saveChunk(int section, const char* mapData);
+void net_createTile(int walkable, const char* name, const char* art);
+void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art);
+void net_spawnNpc(int type, int x, int y, const char* dialogue);
+void net_removeNpc(int key);
+void net_setDialogue(int key, const char* dialogue);
+void net_talkTo(int key);
+void net_requestWorldMap(void);
+void net_travel(int section);
+#endif

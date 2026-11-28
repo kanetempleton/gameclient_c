@@ -4,6 +4,28 @@
 #include <string.h>
 #include "../../gfx/state/game/infobox/InfoBox.h"
 #include <pthread.h>
+#include "BuilderNet.h"
+#include "../../gfx/ui/UI.h"
+#include "../../gfx/state/game/builder/Builder.h"
+
+/* Like strtok(s, ";+;") but splits on the exact separator, so a ';' or '+'
+ * inside chat text doesn't cut the message short. */
+static char* tokPos = NULL;
+static char* xtok(char* s) {
+    if (s != NULL)
+        tokPos = s;
+    if (tokPos == NULL)
+        return NULL;
+    char* start = tokPos;
+    char* hit = strstr(tokPos, SPLIT);
+    if (hit) {
+        *hit = '\0';
+        tokPos = hit + strlen(SPLIT);
+    } else {
+        tokPos = NULL;
+    }
+    return start;
+}
 
 ReplyHandler* newReplyHandler() {
     return (ReplyHandler*)malloc(sizeof(ReplyHandler));
@@ -19,7 +41,8 @@ void deleteReplyHandler(ReplyHandler* rh) {
 }
 int globalI = 0;
 void handleReply(ReplyHandler* rh, char* repl) {
-    printf("handling reply?\n");
+    if (builderNet_handle(repl))
+        return;                     /* map editor, tiles, NPCs, world map */
     //pthread_mutex_lock(&guiLock);
     //pthread_mutex_lock(&clientLock);
     if (strcmp(repl,"successlogin")==0) {
@@ -44,7 +67,7 @@ void handleReply(ReplyHandler* rh, char* repl) {
     }
     else {
         char *token;
-        token=strtok(repl,SPLIT);
+        token=xtok(repl);
         int t=0;
         int getInfo = 0;
         int getID = 0;
@@ -75,7 +98,7 @@ void handleReply(ReplyHandler* rh, char* repl) {
         while( token != NULL ) {
             if (strcmp(token,HALT)==0) {
                 t=0;
-                token = strtok(NULL, SPLIT);
+                token = xtok(NULL);
                 continue;
             }
             if (t==0) { //first word in packet
@@ -90,16 +113,11 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     getID = 1;
                 }
                 else if (strcmp(token,SEND_PLAYER_COORDS)==0) {
-                    char buf[50];
-                    char titties[3];
-                    strcpy(buf,"Updating coordinates.");
-                    sprintf(titties,"%d",(globalI++)%100);
-                    strcat(buf,titties);
-                    printf("adding %s\n",buf);
-                    addEntryToInfoBox(gameInfoBox,"->",buf);
                     updatePos = 1;
                 }
                 else if (strcmp(token,LOGOUT_PLAYER)==0) {
+                    builder_setEditing(0);
+                    builder_reset();
                     initLoginState(rh->gui->loginState,rh->gui->gameState->stateRenderer);
                     deleteGameState(rh->gui->gameState);
                     *(rh->gui->currentState) = 0;
@@ -143,17 +161,12 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     hideID = strtol(token,NULL,10);
                 }
                 else if (throwInfoboxMsg) {
-                    char* txtsend = malloc(256);
-                    strcpy(txtsend,token);
-                    token = strtok(NULL, SPLIT);
-                    strcat(txtsend," ");
-                    while (token!=NULL) {
-                        strcat(txtsend,token);
-                        strcat(txtsend," ");
-                        //addEntryToInfoBox(gameInfoBox,"->",token);
-                        token = strtok(NULL, SPLIT);
+                    char txtsend[256];
+                    snprintf(txtsend,sizeof(txtsend),"%s",token);
+                    while ((token = xtok(NULL)) != NULL) {
+                        size_t l = strlen(txtsend);
+                        snprintf(txtsend+l,sizeof(txtsend)-l," %s",token);
                     }
-                    printf("created %s\n",txtsend);
                     pthread_mutex_unlock(&clientLock);
                     addEntryToInfoBox(gameInfoBox,"->",txtsend);
                     break;
@@ -178,29 +191,25 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     *(rh->gui->currentState) = 1;
                     pthread_mutex_unlock(&clientLock);
                     sendInitialMapRequest();
+                    net_requestCatalog();   //tile and NPC libraries for the builder
                 }
                 else if (updatePos) {
                     y=strtol(token,NULL,10);
                     printf("setting player coords2\n");
                     setPlayerCoordinates(yourPlayer,x,y);
-                    if (x%MAP_WIDTH==0||x%MAP_WIDTH==(MAP_WIDTH-1)||
-                        y%MAP_HEIGHT==0||y%MAP_HEIGHT==(MAP_HEIGHT-1)) {
-                        int sec = computeMapDataSection(x,y);
-                        pthread_mutex_unlock(&clientLock);
-                        if (sec!=*(yourPlayer->mapSection)) {
-                            *(yourPlayer->mapSection) = sec;
-                            clearRenderMapData(rh->gui->gameState->gameMap);
-                            sendInitialMapRequest();
-                            deleteScreenNPCs(rh->gui->entityManager);
-                        }
-
-
-
+                    //entered another chunk (walking or travelling): load it
+                    int sec = computeMapDataSection(x,y);
+                    pthread_mutex_unlock(&clientLock);
+                    if (sec!=*(yourPlayer->mapSection)) {
+                        *(yourPlayer->mapSection) = sec;
+                        clearRenderMapData(rh->gui->gameState->gameMap);
+                        sendInitialMapRequest();
                     }
                 }
                 else if (getMap==5) {
                     pthread_mutex_unlock(&clientLock);
                     updateMapString(rh->gui->gameState->gameMap,token);
+                    builder_onMapLoaded();
                     /*for (int i=0; i<12; i++) {
                         *(rh->gui->gameState->gameMap->mapstring+i) = token[i];
                     }*/
@@ -218,7 +227,7 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     /*strcpy(msgp,token);
                     while (token!=NULL) {
                         strcat(msgp,token);
-                        token = strtok(NULL, SPLIT);
+                        token = xtok(NULL);
                     }*/
                     printf("gonna add chat entry: %s,%s\n",publicChatFrom,token);
                     addEntryToInfoBox(gameInfoBox, publicChatFrom, token);
@@ -237,7 +246,8 @@ void handleReply(ReplyHandler* rh, char* repl) {
                 else if (hidePlayer) {
                     showY = strtol(token,NULL,10);
                     pthread_mutex_unlock(&clientLock);
-                    *(rh->gui->gameState->gameMap->rendPlayers[showX%MAP_WIDTH][showY%MAP_HEIGHT])=-1;
+                    if (showX>=0 && showY>=0) //-1 means "nowhere yet"
+                        *(rh->gui->gameState->gameMap->rendPlayers[showX%MAP_WIDTH][showY%MAP_HEIGHT])=-1;
                 }
                 else if (showNPC) {
                     showY = strtol(token,NULL,10);
@@ -264,12 +274,8 @@ void handleReply(ReplyHandler* rh, char* repl) {
                                 if (oldX>=0&&oldY>=0) {
                                     *(rh->gui->gameState->gameMap->rendPlayers[oldX%MAP_WIDTH][oldY%MAP_HEIGHT])=-1;
                                 }
-                                for (int i=0; i<MAP_WIDTH; i++)  {
-                                    for (int j=0; j<MAP_HEIGHT; j++) {
-                                        printf("map %d %d player = %d\n",i,j,*(rh->gui->gameState->gameMap->rendPlayers[i][j]));
-                                    }
-                                }
-                                *(rh->gui->gameState->gameMap->rendPlayers[showX%MAP_WIDTH][showY%MAP_HEIGHT])=1;
+                                if (showX>=0 && showY>=0)
+                                    *(rh->gui->gameState->gameMap->rendPlayers[showX%MAP_WIDTH][showY%MAP_HEIGHT])=1;
                             }
                     }
                 }
@@ -285,17 +291,7 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     }
                 }
             }
-            if (t==6) { //7th word
-                int make = createNPC(mainGUI->entityManager,showNPCid,showX,showY,0,token);
-                setNPCLevel(getNPC(mainGUI->entityManager,make),npcLvl);
-                for (int i=0; i<NUM_NPC_CLICK_OPTIONS; i++) {
-                    if (npcOptions[i]) {
-                        printf("option is %d\n",npcOptions[i]);
-                        enableNPCClickOption(getNPC(mainGUI->entityManager,make),i);
-                    }
-                }
-            }
-            token = strtok(NULL, SPLIT);
+            token = xtok(NULL);
             t++;
         }
         printf("unlocking gui...\n");

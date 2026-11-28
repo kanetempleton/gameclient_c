@@ -7,6 +7,10 @@
 #include "../../../../net/client.h"
 #include "../../../../net/communication/SendMessage.h"
 #include "menus/PlayerInfoMenu.h"
+#include "../builder/Builder.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 
 GameHUD* newHUD() {
@@ -112,6 +116,12 @@ void processClicks_HUD(GameHUD* hud, int clickX, int clickY) {
     if (clickX>=HUD_START_X && clickX<=(HUD_START_X+HUD_WIDTH)
         && clickY >= HUD_START_Y && clickY <= (HUD_START_Y+TILE_SIZE*2)) {
             int spaceNum = (clickX - HUD_START_X)/TILE_SIZE + (NUMBER_OF_MENUS/2)*((clickY - HUD_START_Y)/TILE_SIZE);
+            if (spaceNum < 0 || spaceNum >= NUMBER_OF_MENUS)
+                return;
+            if (spaceNum == WORLDMAP_MENU_ID) { //opens a window instead of a menu
+                worldMap_open();
+                return;
+            }
             switchToMenu(hud,spaceNum);
             switch (spaceNum) {
                 case COMBAT_MENU_ID:
@@ -129,9 +139,7 @@ void processClicks_HUD(GameHUD* hud, int clickX, int clickY) {
                 case ADVENTURE_MENU_ID:
                     printf("[adventure menu] Not supported.\n");
                     break;
-                case BLANK1_MENU_ID:
-                    printf("[blank menu 1] Not supported.\n");
-                    break;
+
                     //bottom row
                 case CHAT_MENU_ID:
                     printf("[chat menu] Not supported.\n");
@@ -149,8 +157,14 @@ void processClicks_HUD(GameHUD* hud, int clickX, int clickY) {
                     printf("[player info menu] Not supported.\n");
                     break;
                 case LOGOUT_MENU_ID:
-                    //printf("[logout menu] Not supported.\n");
                     sendLogoutRequest();
+#ifdef __EMSCRIPTEN__
+                    //on the website, Exit goes back to the game's blog page
+                    EM_ASM({
+                        if (window.gameExit) window.gameExit();
+                        else window.location.href = '/gamedevc';
+                    });
+#endif
                     break;
             }
     }

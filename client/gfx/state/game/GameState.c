@@ -2,6 +2,9 @@
 #include "entity/Player.h"
 #include "../../../net/communication/Codes.h"
 #include "../../GUI.h"
+#include "../../ui/UI.h"
+#include "builder/Builder.h"
+#include "../../../net/communication/BuilderNet.h"
 
 GameState* newGameState() {
     return (GameState*) malloc(sizeof(GameState));
@@ -42,111 +45,47 @@ void renderGameState(GameState* gs) {
         return;
     if (gs->stateRenderer==NULL || gs->gameFrameTexture==NULL)
         return;
+    ui_beginFrame();
     SDL_RenderCopy(gs->stateRenderer,gs->gameFrameTexture,NULL,NULL);
-    renderMap(gs->gameMap,yourPlayer);
+    renderMap(gs->gameMap,yourPlayer);       //tiles, other players, you
+    npcs_render();
+    builder_renderMapLayer();                //editor grid/painting, NPC clicks
     renderHUD(gs->gameHUD,gs->stateRenderer);
-    renderControlPanel(gameCPanel,gs->stateRenderer);
+    builder_renderPanel();                   //the control panel (bottom right)
     renderInfoBox(gameInfoBox,gs->stateRenderer);
-
-    SDL_Rect cursorRect = {*(gs->cursorX)-(TILE_SIZE/2),*(gs->cursorY)-(TILE_SIZE/2),TILE_SIZE,TILE_SIZE};
-    if (*(yourSettings->cursorID) >=0) {
-        SDL_RenderCopy(gs->stateRenderer,yourPlayer->guiSprites->gameCursor,NULL,&cursorRect);
-    }
-    renderEntities(mainGUI->entityManager,Main_Renderer);
-    //renderButton(gs->buttons[0],gs->stateRenderer);
+    builder_renderOverlays();                //dialogue box, popups, editors, world map
+    ui_endFrame();
+    net_pump();                              //queued art requests
 }
 
 void processKeys_Game(GameState* gs, int keysym) {
+    int x = *(yourPlayer->absX), y = *(yourPlayer->absY);
+    int nx = x, ny = y;
     switch (keysym) {
-        case SDLK_DOWN:
-            //setPlayerCoordinates(yourPlayer,*(yourPlayer->absX),*(yourPlayer->absY)+1);
-            sendUpdatePlayerCoordinatesRequest(*(yourPlayer->absX),*(yourPlayer->absY)+1);
-            //printf("walk down\n");
-            break;
-        case SDLK_UP:
-            //setPlayerCoordinates(yourPlayer,*(yourPlayer->absX),*(yourPlayer->absY)-1);
-            sendUpdatePlayerCoordinatesRequest(*(yourPlayer->absX),*(yourPlayer->absY)-1);
-            //printf("you abs = %d,%d\n",*(yourPlayer->absX),*(yourPlayer->absY));
-            break;
-        case SDLK_LEFT:
-            //setPlayerCoordinates(yourPlayer,*(yourPlayer->absX)-1,*(yourPlayer->absY));
-            sendUpdatePlayerCoordinatesRequest(*(yourPlayer->absX)-1,*(yourPlayer->absY));
-            break;
-        case SDLK_RIGHT:
-            //setPlayerCoordinates(yourPlayer,*(yourPlayer->absX)+1,*(yourPlayer->absY));
-            sendUpdatePlayerCoordinatesRequest(*(yourPlayer->absX)+1,*(yourPlayer->absY));
-            break;
+        case SDLK_DOWN:  ny++; break;
+        case SDLK_UP:    ny--; break;
+        case SDLK_LEFT:  nx--; break;
+        case SDLK_RIGHT: nx++; break;
+        case SDLK_ESCAPE:
+            dialogueBox_close();
+            return;
     }
-    if (*(yourSettings->mapEditMode)) {
-        processKeys_CPanel(gameCPanel,keysym);
-    } else {
-        processKeys_infoBox(gameInfoBox,keysym);
+    if (nx != x || ny != y) {
+        if (builder_allowMove(nx,ny))
+            sendUpdatePlayerCoordinatesRequest(nx,ny);
+        return;
     }
-    /*if (*(state->activeField)==0) {
-        if (addKey(state->usernameText,keysym) == 2) {
-            *(state->activeField)=1;
-            return 0;
-        }
-        return 1;
-    }
-    else if (*(state->activeField)==1) {
-        if (addKey(state->passwordText,keysym) == 2) {
-            *(state->activeField)=0;
-            return 0;
-        }
-        return 1;
-    }
-    return 0;*/
+    processKeys_infoBox(gameInfoBox,keysym); //chat: Enter sends, Backspace deletes
 }
 
 void processClicks_Game(GameState* gs, int clickX, int clickY) {
-
+    //the map, control panel and builder windows handle their own clicks
     processClicks_HUD(gs->gameHUD,clickX,clickY);
-    processClicks_CPanel(gameCPanel,clickX,clickY);
-    processClicks_infoBox(gameInfoBox,clickX,clickY);
-    processEntityClicks(mainGUI->entityManager,clickX,clickY);
-    if (clickX<(TILE_SIZE*MAP_WIDTH) && clickY<(TILE_SIZE*MAP_HEIGHT)) {
-        if (*(yourSettings->cursorID) > -1) {
-            int scrX = clickX/TILE_SIZE;
-            int scrY = clickY/TILE_SIZE;
-            setTile(gs->gameMap,scrX,scrY,gameCPanel->consoleInput->build);
-            *(yourSettings->mapSend)=1;
-        }
-    }
-    /*for (int i=0; i<NUM_GAME_BUTTONS; i++) {
-        int lowx = *(gs->buttons[i]->absX);
-        int highx = lowx+*(gs->buttons[i])->width;
-        int lowy = *(gs->buttons[i]->absY);
-        int highy = lowy+*(gs->buttons[i])->height;
-        if (clickX >= lowx && clickX <= highx && clickY >= lowy && clickY <= highy) {
-            //clickButton(state->buttons[i]); //maybe unnecessary
-            if (!*(gs->buttons[i]->isVisible))
-                return;
-            switch (i) {
-                case 0: // "logout" button
-                    printf("logmeout]\n");
-                    sendLogoutRequest();
-                    break;
-
-            }
-        }
-    }*/
 }
 
 void processMouseMotion_Game(GameState* gs, int x, int y) {
-    SDL_Rect cursorRect = {x,y,32,32};
-    if (*(yourSettings->cursorID) >=0) {
-        if (yourPlayer->guiSprites->gameCursor!=NULL) {
-            *(gs->cursorX) = x;
-            *(gs->cursorY) = y;
-            if (*(yourSettings->holdingMouse)) {
-                int scrX = x/TILE_SIZE;
-                int scrY = y/TILE_SIZE;
-                setTile(gs->gameMap,scrX,scrY,gameCPanel->consoleInput->build);
-            }
-            //SDL_RenderCopy(gs->stateRenderer,yourPlayer->guiSprites->gameCursor,NULL,&cursorRect);
-        }
-    }
+    *(gs->cursorX) = x;
+    *(gs->cursorY) = y;
 }
 
 void setCursor(int id) {

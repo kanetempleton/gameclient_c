@@ -4,6 +4,7 @@
 #include "../../cpanel/CPanel.h"
 #include "../../../../GUI.h"
 #include "../../GameState.h"
+#include "../../builder/Builder.h"
 
 void openSettingsMenu(HUDMenu* men) {
     for (int i=0; i<NUM_BUTTONS_SETTINGS; i++) {
@@ -45,20 +46,8 @@ void processClicks_Settings(HUDMenu* men, int clickX, int clickY) {
 
 void processButtons_Settings(HUDMenu* men, int id) {
     switch (id) {
-        case 0: //map editor
-            if (*(yourSettings->mapEditMode)) {
-            //    printf("data was %d\n",*(men->menuData[SETTINGS_MAP_EDIT]));
-                //*(men->menuData[SETTINGS_MAP_EDIT]) = 0;
-                *(yourSettings->mapEditMode) = 0;
-                printf("map editing disabled\n");
-                resetControlPanelState(gameCPanel);
-            }
-            else {
-                //*(men->menuData[SETTINGS_MAP_EDIT]) = 1;
-                printf("map editing enabled\n");
-                *(yourSettings->mapEditMode) = 1;
-                setControlPanelState(gameCPanel,CPANEL_STATE_MAPEDIT);
-            }
+        case 0: //map editor on/off
+            builder_setEditing(!builder_isEditing());
             break;
     }
 }

@@ -6,6 +6,10 @@
 #include "../net/client.h"
 #include "text/KeyboardHandler.h"
 #include "text/KeyboardConstants.h"
+#include "ui/UI.h"
+#include "ui/Library.h"
+#include "state/game/builder/Builder.h"
+#include "state/game/infobox/InfoBox.h"
 
 
 int quit = 0;
@@ -75,6 +79,9 @@ void loadGUIWindow(GUI * me) {
     Main_Window = SDL_CreateWindow("Multiplayer C Game : Client",SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, GUI_WINDOW_WIDTH, GUI_WINDOW_HEIGHT, 0);
     Main_Renderer = SDL_CreateRenderer(Main_Window, -1, SDL_RENDERER_ACCELERATED);
 
+    ui_init(Main_Renderer);
+    lib_init(Main_Renderer);
+    builder_init();
     initPlayer(yourPlayer,Main_Renderer);
     initializeSpriteCache(yourPlayer->guiSprites,Main_Renderer);
 
@@ -126,6 +133,14 @@ void loadGUIWindow(GUI * me) {
 
         while( SDL_PollEvent( &e ) != 0 ) {
             //SDL_PumpEvents();
+            if (*(me->currentState)==1 && e.type!=SDL_QUIT && e.type!=SDL_WINDOWEVENT) {
+                if (ui_handleEvent(&e))
+                    continue; //a builder window or widget took it
+                if (e.type == SDL_TEXTINPUT) {
+                    infoBox_addText(gameInfoBox, e.text.text); //typing goes to chat
+                    continue;
+                }
+            }
             if( e.type == SDL_QUIT ) {
                 printf("quit\n");
                 SDL_DestroyRenderer(Main_Renderer);
@@ -151,9 +166,7 @@ void loadGUIWindow(GUI * me) {
                 if (*(me->currentState)==1)
                     processMouseMotion_Game(me->gameState,e.button.x,e.button.y);
             }
-            if (e.type == SDL_MOUSEBUTTONDOWN) {
-                printf("mouse clicked\t");
-                printf("pos: (%d,%d)\n",e.button.x,e.button.y);
+            if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                 *(yourSettings->holdingMouse)=1;
                 if (*(me->currentState)==0)
                     processClicks_Login(me->loginState,e.button.x,e.button.y);
@@ -184,9 +197,7 @@ void loadGUIWindow(GUI * me) {
                 //printf("key: (%d)\n",e.key.keysym.scancode);
             }
         }
-#ifdef __EMSCRIPTEN__
-        clientPoll(); //browser build: networking runs on this loop (no threads)
-#endif
+        clientPoll(); //networking runs on this loop: replies can safely touch the GUI
         SDL_Delay(5); //in the browser this yields to the page (Asyncify)
 
     }
