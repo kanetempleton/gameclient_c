@@ -50,10 +50,12 @@ void renderGameState(GameState* gs) {
     ui_beginFrame();
     SDL_RenderCopy(gs->stateRenderer,gs->gameFrameTexture,NULL,NULL);
     renderMap(gs->gameMap,yourPlayer);       //tiles
+    ground_render();                         //items lying on the ground
     npcs_render();
     players_render();                        //other players and you
-    builder_renderMapLayer();                //editor grid/painting, NPC clicks
-    players_renderLabels();                  //chat above heads, hover names
+    builder_renderMapLayer();                //editor grid/painting, clicks on the map
+    npcs_renderLabels();                     //NPC health bars and hitsplats
+    players_renderLabels();                  //chat above heads, hover names, health
     renderInfoBox(gameInfoBox,gs->stateRenderer);
     minimap_render((SDL_Rect){PANEL_X,PANEL_Y,PANEL_W,PANEL_H});
     renderHUD(gs->gameHUD,gs->stateRenderer);//icons and the open tab (its drop-downs can spill over the rest)

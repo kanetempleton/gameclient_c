@@ -2,6 +2,7 @@
 #include "../../../GUI.h"
 #include "../../../ui/UI.h"
 #include "../../../ui/Library.h"
+#include "../../../ui/Items.h"
 #include "../../../../net/communication/BuilderNet.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,6 +65,7 @@ void builder_reset(void) {
     B.managerKey = -1;
     B.awaitDialogueKey = -1;
     npcs_clear();
+    ground_clear();
     dialogueBox_close();
     net_resetQueues();
     lib_resetRequests();
@@ -135,6 +137,7 @@ void builder_onChunkStatus(int section, int canEdit, int rights, int isAdmin, co
     if (section != B.section) {
         /* walked (or travelled) into another chunk */
         npcs_clear();
+        ground_clear();
         dialogueBox_close();
         B.placing = 0;
         B.promptOpen = 0;
@@ -333,18 +336,36 @@ void builder_renderMapLayer(void) {
     int cx = ui.mx / TILE_SIZE, cy = ui.my / TILE_SIZE;
 
     if (!B.editing) {
-        /* normal play: click a tile to walk there, or an NPC to walk up and talk to it */
-        if (mouseIn && ui.pressed && cx < MAP_WIDTH && cy < MAP_HEIGHT) {
+        /* normal play: click a tile to walk there, an NPC to walk up and talk
+           to it (or fight it), an item to pick it up. Right click attacks. */
+        if (mouseIn && (ui.pressed || ui.rightPressed) && cx < MAP_WIDTH && cy < MAP_HEIGHT) {
             ScreenNpc* n = npcs_atTile(worldX(cx), worldY(cy));
+            int item = ground_at(worldX(cx), worldY(cy));
+            int right = ui.rightPressed;
             ui_eatClick();
+            ui.rightPressed = 0;
             if (n)
-                walk_toNpc(n);
-            else
+                walk_toNpc(n, right || !n->options[0]);
+            else if (item && !right)
+                walk_toGround(item);
+            else if (!right)
                 walk_to(worldX(cx), worldY(cy));
         }
+        if (mouseIn && !npcs_atTile(worldX(cx), worldY(cy)) && ground_at(worldX(cx), worldY(cy))) {
+            ui_outline((SDL_Rect){cx * TILE_SIZE, cy * TILE_SIZE, TILE_SIZE, TILE_SIZE}, UI_YELLOW);
+            int x, y, it;
+            if (ground_pos(ground_at(worldX(cx), worldY(cy)), &x, &y, &it) && items_get(it)) {
+                const char* nm = items_get(it)->name;
+                int w = ui_textWidth(UI_FONT_SMALL, nm);
+                ui_text(UI_FONT_SMALL, cx * TILE_SIZE + 16 - w / 2 + 1, cy * TILE_SIZE - 11, 0x000000ff, nm);
+                ui_text(UI_FONT_SMALL, cx * TILE_SIZE + 16 - w / 2, cy * TILE_SIZE - 12, 0xffa040ff, nm);
+            }
+        }
         walk_render();
-        if (mouseIn && npcs_atTile(worldX(cx), worldY(cy)))
-            ui_outline((SDL_Rect){cx * TILE_SIZE, cy * TILE_SIZE, TILE_SIZE, TILE_SIZE}, UI_CYAN);
+        ScreenNpc* hov = mouseIn ? npcs_atTile(worldX(cx), worldY(cy)) : NULL;
+        if (hov)
+            ui_outline((SDL_Rect){cx * TILE_SIZE, cy * TILE_SIZE, TILE_SIZE, TILE_SIZE},
+                       hov->options[1] && !hov->options[0] ? UI_RED : UI_CYAN);
         return;
     }
 

@@ -36,7 +36,14 @@ void npcs_onHere(char** w, int n) {
     }
     if (s == NULL)
         return;
+    ScreenNpc keep = *s;                 /* an update (it moved): keep its fight state */
+    int same = s->used && s->key == key;
     memset(s, 0, sizeof(*s));
+    if (same) {
+        s->hp = keep.hp;
+        s->maxHp = keep.maxHp;
+        s->combatAt = keep.combatAt;
+    }
     s->used = 1;
     s->key = key;
     s->type = atoi(w[2]);
@@ -73,12 +80,62 @@ ScreenNpc* npcs_atTile(int x, int y) {
     return NULL;
 }
 
+#define LUNGE_MS 320
+
+/* 591 key damage hp maxhp (damage 0 = a miss) */
+void npcs_onHit(char** w, int n) {
+    if (n < 5)
+        return;
+    ScreenNpc* s = npcs_get(atoi(w[1]));
+    if (s == NULL)
+        return;
+    s->hp = atoi(w[3]);
+    s->maxHp = atoi(w[4]);
+    s->combatAt = SDL_GetTicks() | 1;
+    hitsplat_add(1, s->key, atoi(w[2]));
+}
+
+/* 590 p attacker target (a player hits an NPC) / n attacker target (an NPC hits a player) */
+void combat_onAnim(char** w, int n) {
+    if (n < 4)
+        return;
+    int attacker = atoi(w[2]), target = atoi(w[3]);
+    if (w[1][0] == 'p') {
+        ScreenNpc* s = npcs_get(target);
+        if (s) {
+            players_swing(attacker, s->x, s->y);
+            s->combatAt = SDL_GetTicks() | 1;
+        }
+    } else {
+        ScreenNpc* s = npcs_get(attacker);
+        int px, py;
+        if (s && players_position(target, &px, &py)) {
+            s->lungeAt = SDL_GetTicks() | 1;
+            s->lungeDx = px > s->x ? 1 : px < s->x ? -1 : 0;
+            s->lungeDy = py > s->y ? 1 : py < s->y ? -1 : 0;
+            s->combatAt = SDL_GetTicks() | 1;
+            players_inCombat(target);
+        }
+    }
+}
+
+static SDL_Rect npcRect(ScreenNpc* s) {
+    SDL_Rect r = {TILE_SIZE * (s->x % MAP_WIDTH), TILE_SIZE * (s->y % MAP_HEIGHT), TILE_SIZE, TILE_SIZE};
+    return r;
+}
+
 void npcs_render(void) {
     for (int i = 0; i < MAX_SCREEN_NPCS; i++) {
         ScreenNpc* s = &list[i];
         if (!s->used || !inMyChunk(s->x, s->y))
             continue;
-        SDL_Rect r = {TILE_SIZE * (s->x % MAP_WIDTH), TILE_SIZE * (s->y % MAP_HEIGHT), TILE_SIZE, TILE_SIZE};
+        SDL_Rect r = npcRect(s);
+        Uint32 t = s->lungeAt ? SDL_GetTicks() - s->lungeAt : LUNGE_MS;
+        if (t < LUNGE_MS) {              /* a quick hop towards whoever it's biting */
+            int d = t < LUNGE_MS / 2 ? (int)(t * 8 / (LUNGE_MS / 2)) : (int)((LUNGE_MS - t) * 8 / (LUNGE_MS / 2));
+            r.x += s->lungeDx * d;
+            r.y += s->lungeDy * d - (d > 3 ? 2 : 0);
+        }
         SDL_RenderCopy(uiRenderer, npcTypes_texture(s->type), NULL, &r);
     }
     /* names on top of all NPCs, kept inside the map area */
@@ -94,6 +151,8 @@ void npcs_render(void) {
         int w = ui_textWidth(UI_FONT_SMALL, label);
         int x = TILE_SIZE * (s->x % MAP_WIDTH) + TILE_SIZE / 2 - w / 2;
         int y = TILE_SIZE * (s->y % MAP_HEIGHT) - 13;
+        if (s->combatAt && SDL_GetTicks() - s->combatAt < 4000)
+            y -= 6;                        /* room for its health bar */
         if (x < 1) x = 1;
         if (x + w > VIEW_W - 1) x = VIEW_W - 1 - w;
         if (y < 1) y = TILE_SIZE * (s->y % MAP_HEIGHT) + TILE_SIZE + 1;
@@ -102,11 +161,24 @@ void npcs_render(void) {
     }
 }
 
+/* health bars (only during a fight) and hitsplats */
+void npcs_renderLabels(void) {
+    for (int i = 0; i < MAX_SCREEN_NPCS; i++) {
+        ScreenNpc* s = &list[i];
+        if (!s->used || !inMyChunk(s->x, s->y))
+            continue;
+        SDL_Rect r = npcRect(s);
+        if (s->combatAt && SDL_GetTicks() - s->combatAt < 4000 && s->maxHp > 0)
+            healthbar_draw(r, s->hp, s->maxHp);
+        hitsplat_draw(1, s->key, r);
+    }
+}
+
 void npcs_click(ScreenNpc* n) {
     if (n->options[0]) {
         net_talkTo(n->key);
     } else if (n->options[1]) {
-        ui_toast(0, "You can't fight %s yet - combat hasn't been built.", n->name);
+        net_attack(n->key);
     } else {
         ui_toast(1, "%s ignores you.", n->name);
     }

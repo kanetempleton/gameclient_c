@@ -26,6 +26,8 @@ The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 | Chat | type, then **Enter**. Players in the same chunk see it in the chat box and in yellow above your head. |
 | See who someone is | hover the mouse over them |
 | Talk to an NPC | click it. You walk up to it first. |
+| Fight | click a creature that can't talk, or right click one you can attack. You walk up to it and keep attacking until one of you wins. |
+| Pick up an item | click it on the ground |
 | Minimap | bottom right: your chunk and the eight around it. Click it for the world map. |
 | World map | the map icon (top right). Click a chunk, then **Travel here** |
 
@@ -35,11 +37,11 @@ The icons at the top right open these tabs:
 
 | Icon | Tab |
 |--|--|
-| Sword | **Combat Options:** pick Punch or Kick (combat isn't in the game yet) |
-| Sack | **Inventory:** 40 slots. Everyone starts with $25. |
-| Helmet | **Equipment:** head, torso, legs, feet, hands, weapon and shield slots |
-| Graph | **Stats:** level, health, power and Cardio (your breath while swimming) |
-| Book | **Quest Book** |
+| Sword | **Combat Options:** Punch or Kick, and how fighting works |
+| Sack | **Inventory:** 40 slots. Everyone starts with $25. Click an item to wear or wield it. |
+| Helmet | **Equipment:** head, torso, legs, feet, hands, weapon and shield slots, and your damage, accuracy and DEF bonuses. Click a worn item to take it off. |
+| Graph | **Stats:** level and XP, health, power and Cardio. Click a stat to see what it does. Each level gives a point to spend on Power (hit harder) or Health (live longer). |
+| Book | **Quest Book:** red = not started, yellow = started, green = done |
 | Map | the world map |
 | Chat bubble | **Messages:** private messages. Click **Message player** and type a name, or click a conversation. Unread messages show as a red badge. |
 | Note | **Music Player** (no songs yet) |
@@ -73,15 +75,22 @@ Open the wrench tab (top right) and click **Open Map Editor** or **Open NPC Edit
 - **Edit Tile** changes a tile's picture, name or settings. Admins can edit any tile; players can edit the ones they made.
 - **NPC Editor**
   - Pick an NPC from the list, then click the map to place it. Talking NPCs offer the dialogue editor.
-  - **Create NPC** / **Edit NPC** set its picture, name, level (0 hides it), hitpoints, options, and movement:
+  - **Create NPC** / **Edit NPC** set its picture, name, level (0 hides it), hitpoints, options, max hit, DEF, respawn time (default 60 seconds), and movement:
     - **Wanders N:** walks around within N tiles of where it was placed (0 stays put).
     - **Walks through N:** can cross tiles up to slowness N, e.g. 1 lets a seagull cross slowness-1 water. Solid tiles never.
   - **Remove NPCs:** click an NPC to remove it. Admins can remove any NPC, players the ones they placed.
   - Click an NPC you placed to edit what it says.
 
-### Health
+### The tutorial
 
-Your health bar is above your head: green for health left, red for health lost. Damage shows as a red hitsplat. Health comes back slowly when you're safe. At 0 you see "You died." and return to the spawn point with full health.
+Talk to the Tour Guide and ask for a tutorial. He explains building, gives you a sword, and sends you to defeat the raccoon in the chunk south of him. Bring him its tail and he makes you a Raccoon Tail Hat.
+
+### Health and combat
+
+- Fighting works like RuneScape's: 0.6 second ticks, and an attack every 4 ticks while you stand next to (or diagonal to) what you're fighting.
+- Hits show as red hitsplats and misses as blue ones, and a health bar appears over anyone in a fight.
+- Defeated creatures drop their item and come back after their respawn time.
+- Health comes back slowly when you're safe. At 0 you see "You died." and return to the spawn point with full health.
 
 ## Building the client
 
@@ -143,4 +152,5 @@ In 2026 I brought it back:
 - **New features:**
   - the builder, the NPC art and dialogue, and the world map
   - a character creator: body, skin, hair, shirt, legs and colours, drawn in layers
+  - items, equipment, combat, XP, and a tutorial quest
   - chat above heads, names on hover, a minimap, private messages and the menu tabs

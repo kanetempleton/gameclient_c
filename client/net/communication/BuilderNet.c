@@ -78,13 +78,13 @@ void net_editTile(int id, int walk, int slow, int dps, int swim, const char* nam
     sendf("559" SPLIT "%d" SPLIT "%d,%d,%d,%d" SPLIT "%s" SPLIT "%s", id, walk ? 1 : 0, slow, dps, swim ? 1 : 0,
           name, art ? art : "-");
 }
-void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross) {
-    sendf("540" SPLIT "%d" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%d,%d", id, level, hp,
-          talk ? 1 : 0, attack ? 1 : 0, name, art ? art : "-", wander, cross);
+void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, const char* move) {
+    sendf("540" SPLIT "%d" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%s", id, level, hp,
+          talk ? 1 : 0, attack ? 1 : 0, name, art ? art : "-", move);
 }
-void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross) {
-    sendf("544" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%d,%d", level, hp, talk ? 1 : 0, attack ? 1 : 0,
-          name, art, wander, cross);
+void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, const char* move) {
+    sendf("544" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%s", level, hp, talk ? 1 : 0, attack ? 1 : 0,
+          name, art, move);
 }
 void net_spawnNpc(int type, int x, int y, const char* d) {
     sendf("546" SPLIT "%d" SPLIT "%d" SPLIT "%d" SPLIT "%s", type, x, y, (d && *d) ? d : "-");
@@ -92,6 +92,12 @@ void net_spawnNpc(int type, int x, int y, const char* d) {
 void net_removeNpc(int key) { sendf("547" SPLIT "%d", key); }
 void net_setDialogue(int key, const char* d) { sendf("551" SPLIT "%d" SPLIT "%s", key, (d && *d) ? d : "-"); }
 void net_talkTo(int key) { sendf("548" SPLIT "%d", key); }
+void net_dialogueAction(int key, int action) { sendf("585" SPLIT "%d" SPLIT "%d", key, action); }
+void net_equip(int slot) { sendf("580" SPLIT "%d", slot); }
+void net_unequip(int slot) { sendf("581" SPLIT "%d", slot); }
+void net_attack(int key) { sendf("582" SPLIT "%d", key); }
+void net_pickUp(int id) { sendf("583" SPLIT "%d", id); }
+void net_chooseSkill(const char* skill) { sendf("584" SPLIT "%s", skill); }
 void net_fetchDialogue(int key) { sendf("548" SPLIT "%d" SPLIT "edit", key); }
 void net_requestWorldMap(void) { sendf("549"); }
 void net_travel(int section) { sendf("550" SPLIT "%d", section); }
@@ -107,7 +113,7 @@ int builderNet_handle(char* msg) {
         return 0;
     char code[4] = {msg[0], msg[1], msg[2], '\0'};
     int c = atoi(code);
-    if (!((c >= 530 && c <= 537) || (c >= 560 && c <= 576)))
+    if (!((c >= 530 && c <= 537) || (c >= 560 && c <= 599)))
         return 0;
     char* w[16];
     int n = splitExact(msg, SPLIT, w, 16);
@@ -147,6 +153,13 @@ int builderNet_handle(char* msg) {
         case 574: tabs_onAccount(w, n); break;
         case 575: players_onHit(w, n); break;
         case 576: players_onDied(); break;
+        case 577: if (n > 1) tabs_onEquipment(w[1]); break;
+        case 578: ground_onItem(w, n); break;
+        case 579: if (n > 1) ground_onGone(atoi(w[1])); break;
+        case 590: combat_onAnim(w, n); break;
+        case 591: npcs_onHit(w, n); break;
+        case 593: tabs_onXp(w, n); break;
+        case 594: if (n > 2) tabs_onQuest(atoi(w[1]), atoi(w[2])); break;
     }
     return 1;
 }

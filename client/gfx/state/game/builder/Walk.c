@@ -3,6 +3,7 @@
 #include "../../../ui/UI.h"
 #include "../../../ui/Library.h"
 #include "../../../../net/communication/SendMessage.h"
+#include "../../../../net/communication/BuilderNet.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,8 @@ static struct {
     Uint32 sentAt;
     int destX, destY;                    /* world coords of the end of the path */
     int npcX, npcY;                      /* where that NPC was when we set off */
+    int attack;                          /* attack the NPC when we get there (not talk) */
+    int groundId;                        /* picking up this item when we get there, or 0 */
 } W = {.npcKey = -1};
 
 static int mySection(void) {
@@ -71,6 +74,7 @@ void walk_noteStep(void) { lastStepAt = SDL_GetTicks(); }
 void walk_stop(void) {
     W.active = 0;
     W.npcKey = -1;
+    W.groundId = 0;
     W.waiting = 0;
 }
 
@@ -169,15 +173,24 @@ void walk_to(int wx, int wy) {
     plan(isCell, tx, ty);
 }
 
-void walk_toNpc(ScreenNpc* n) {
+/* what happens when we reach the NPC */
+static void useNpc(ScreenNpc* n, int attack) {
+    if (attack && n->options[1])
+        net_attack(n->key);
+    else
+        npcs_click(n);
+}
+
+void walk_toNpc(ScreenNpc* n, int attack) {
     walk_stop();
     if (closeEnough(n)) {
-        npcs_click(n);
+        useNpc(n, attack);
         return;
     }
     dialogueBox_close();
     if (plan(nextTo, n->x % MAP_WIDTH, n->y % MAP_HEIGHT)) {
         W.npcKey = n->key;
+        W.attack = attack;
         W.npcX = n->x;
         W.npcY = n->y;
     } else {
@@ -190,14 +203,15 @@ static void chaseNpc(void) {
     ScreenNpc* n = npcs_get(W.npcKey);
     if (n == NULL || (n->x == W.npcX && n->y == W.npcY) || W.waiting)
         return;
-    int key = W.npcKey;
+    int key = W.npcKey, attack = W.attack;
     if (closeEnough(n)) {
         walk_stop();
-        npcs_click(n);
+        useNpc(n, attack);
         return;
     }
     if (plan(nextTo, n->x % MAP_WIDTH, n->y % MAP_HEIGHT)) {
         W.npcKey = key;
+        W.attack = attack;
         W.npcX = n->x;
         W.npcY = n->y;
     } else {
@@ -205,18 +219,43 @@ static void chaseNpc(void) {
     }
 }
 
-static void arrived(void) {
-    int key = W.npcKey;
+/* on or next to the item */
+static int nearItem(int cell, int tx, int ty) {
+    return abs(cell % MAP_WIDTH - tx) <= 1 && abs(cell / MAP_WIDTH - ty) <= 1;
+}
+
+void walk_toGround(int id) {
+    int x, y, item;
     walk_stop();
+    if (!ground_pos(id, &x, &y, &item))
+        return;
+    if (abs(x - *(yourPlayer->absX)) <= 1 && abs(y - *(yourPlayer->absY)) <= 1) {
+        net_pickUp(id);
+        return;
+    }
+    dialogueBox_close();
+    if (plan(nearItem, x % MAP_WIDTH, y % MAP_HEIGHT))
+        W.groundId = id;
+}
+
+static void arrived(void) {
+    int key = W.npcKey, attack = W.attack, groundId = W.groundId;
+    walk_stop();
+    if (groundId) {
+        int x, y;
+        if (ground_pos(groundId, &x, &y, NULL) && abs(x - *(yourPlayer->absX)) <= 1 && abs(y - *(yourPlayer->absY)) <= 1)
+            net_pickUp(groundId);
+        return;
+    }
     if (key < 0)
         return;
     ScreenNpc* n = npcs_get(key);
     if (n == NULL)
         return;
     if (closeEnough(n))
-        npcs_click(n);
+        useNpc(n, attack);
     else if (n->x != W.npcX || n->y != W.npcY)
-        walk_toNpc(n);                     /* it moved: go after it */
+        walk_toNpc(n, attack);             /* it moved: go after it */
     else
         ui_toast(0, "You can't reach %s from here.", n->name);
 }

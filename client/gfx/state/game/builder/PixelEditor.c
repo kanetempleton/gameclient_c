@@ -42,6 +42,8 @@ static struct {
     char level[5];
     char wander[2];               /* NPCs: wanders within this many tiles (0 = stays put) */
     char cross[2];                /* NPCs: can walk on tiles up to this slowness */
+    char maxHit[3], def[3];       /* NPCs: combat */
+    char respawn[5];              /* NPCs: seconds to come back after being killed */
     char hp[7];
     int talk, attack;
     UIDropList baseDrop;
@@ -72,6 +74,9 @@ void pixelEditor_open(int kind) {
     strcpy(E.slow, "0");
     strcpy(E.wander, "0");
     strcpy(E.cross, "0");
+    strcpy(E.maxHit, "0");
+    strcpy(E.def, "0");
+    strcpy(E.respawn, "60");
     strcpy(E.dps, "0");
     E.brush = 1;
     E.editId = -1;
@@ -111,6 +116,9 @@ void pixelEditor_openEdit(int kind, int id) {
         E.attack = n->options[1];
         snprintf(E.wander, sizeof(E.wander), "%d", n->wander);
         snprintf(E.cross, sizeof(E.cross), "%d", n->cross);
+        snprintf(E.maxHit, sizeof(E.maxHit), "%d", n->maxHit);
+        snprintf(E.def, sizeof(E.def), "%d", n->def);
+        snprintf(E.respawn, sizeof(E.respawn), "%d", n->respawn);
         E.pendingBase = npcTypes_indexOf(id) + 1;
         npcTypes_texture(id);
     }
@@ -466,10 +474,17 @@ static void submit(void) {
             snprintf(E.status, sizeof(E.status), "Wandering can be 0-6 tiles.");
             return;
         }
+        int respawn = atoi(E.respawn);
+        if (respawn < 1) {
+            snprintf(E.status, sizeof(E.status), "Respawn time must be at least 1 second.");
+            return;
+        }
+        char move[48];
+        snprintf(move, sizeof(move), "%d,%d,%d,%d,%d", wander, cross, atoi(E.maxHit), atoi(E.def), respawn);
         if (E.editId >= 0)
-            net_editNpc(E.editId, lvl, hp, E.talk, E.attack, name, sendArt, wander, cross);
+            net_editNpc(E.editId, lvl, hp, E.talk, E.attack, name, sendArt, move);
         else
-            net_createNpc(lvl, hp, E.talk, E.attack, name, art, wander, cross);
+            net_createNpc(lvl, hp, E.talk, E.attack, name, art, move);
     }
     E.waiting = 1;
     snprintf(E.status, sizeof(E.status), "Sending to the server...");
@@ -609,9 +624,16 @@ void pixelEditor_render(void) {
         ui_text(UI_FONT_NORMAL, CANVAS_X + 150, fy + 5, UI_TEXT, "Walks through");
         ui_textField((SDL_Rect){CANVAS_X + 252, fy, 34, 24}, E.cross, sizeof(E.cross), UI_FILTER_DIGITS, "0");
         fy += 28;
+        ui_text(UI_FONT_NORMAL, CANVAS_X, fy + 5, UI_TEXT, "Max hit");
+        ui_textField((SDL_Rect){CANVAS_X + 60, fy, 34, 24}, E.maxHit, sizeof(E.maxHit), UI_FILTER_DIGITS, "0");
+        ui_text(UI_FONT_NORMAL, CANVAS_X + 104, fy + 5, UI_TEXT, "DEF");
+        ui_textField((SDL_Rect){CANVAS_X + 138, fy, 34, 24}, E.def, sizeof(E.def), UI_FILTER_DIGITS, "0");
+        ui_text(UI_FONT_NORMAL, CANVAS_X + 182, fy + 5, UI_TEXT, "Respawn");
+        ui_textField((SDL_Rect){CANVAS_X + 248, fy, 44, 24}, E.respawn, sizeof(E.respawn), UI_FILTER_DIGITS, "60");
+        ui_text(UI_FONT_SMALL, CANVAS_X + 296, fy + 7, UI_DIM, "s");
+        fy += 28;
         ui_textWrapped(UI_FONT_SMALL, CANVAS_X, fy, 324, UI_DIM,
-                       "Wanders 0 = stays put. Walks through: the slowest tiles it can cross (1 = slowness-1 tiles like water; "
-                       "walls never). Level 0 hides its level.");
+                       "Wanders 0 = stays put. Walks through: slowest tiles it can cross (1 = water). Level 0 hides its level.");
     }
 
     /* footer */

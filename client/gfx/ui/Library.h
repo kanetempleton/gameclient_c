@@ -30,6 +30,8 @@ typedef struct {
     int hasArt;
     int wander;            /* walks around within this many tiles (0 = stays put) */
     int cross;             /* can walk on tiles up to this slowness */
+    int maxHit, def;       /* combat */
+    int respawn;           /* seconds to come back after being killed */
     char name[25];
     char creator[13];
     SDL_Texture* tex;

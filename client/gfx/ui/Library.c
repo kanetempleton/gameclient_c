@@ -273,10 +273,16 @@ const char* npcTypes_art(int id) {
 void lib_onNpcCatalog(char* payload) {
     char* save = NULL;
     for (char* e = strtok_r(payload, "|", &save); e; e = strtok_r(NULL, "|", &save)) {
-        int id, lvl, hp, hasArt, wander = 0, cross = 0, off = 0;
+        int id, lvl, hp, hasArt, wander = 0, cross = 0, maxHit = 0, def = 0, respawn = 60, off = 0;
         char ops[3] = "00", creator[16] = "-";
-        /* id,lvl,hp,ops,hasArt,wander,cross,creator,name (older servers: no wander,cross) */
-        if (sscanf(e, "%d,%d,%d,%2[01],%d,%d,%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, &wander, &cross, creator, &off) < 8 || off == 0) {
+        /* id,lvl,hp,ops,hasArt,wander,cross,maxhit,def,respawn,creator,name (older servers have fewer) */
+        if (sscanf(e, "%d,%d,%d,%2[01],%d,%d,%d,%d,%d,%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, &wander, &cross,
+                   &maxHit, &def, &respawn, creator, &off) < 11 || off == 0) {
+            off = 0;
+            maxHit = def = 0;
+            respawn = 60;
+        }
+        if (off == 0 && (sscanf(e, "%d,%d,%d,%2[01],%d,%d,%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, &wander, &cross, creator, &off) < 8 || off == 0)) {
             off = 0;
             wander = cross = 0;
             if (sscanf(e, "%d,%d,%d,%2[01],%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, creator, &off) < 6 || off == 0)
@@ -297,6 +303,9 @@ void lib_onNpcCatalog(char* payload) {
         n->hasArt = hasArt;
         n->wander = wander;
         n->cross = cross;
+        n->maxHit = maxHit;
+        n->def = def;
+        n->respawn = respawn;
         snprintf(n->creator, sizeof(n->creator), "%s", creator);
         snprintf(n->name, sizeof(n->name), "%s", e + off);
     }

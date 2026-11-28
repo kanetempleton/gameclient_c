@@ -35,6 +35,9 @@ int builder_takeDialogueRequest(int key); /* 1 if we asked for it to edit it */
 typedef struct {
     int used;
     int key, type, x, y, level;
+    int hp, maxHp;                       /* known once it's been in a fight */
+    Uint32 combatAt, lungeAt;
+    int lungeDx, lungeDy;
     int options[2];
     int hasDialogue, canManage;
     char placedBy[13];
@@ -79,6 +82,24 @@ void players_setMyLook(const char* look);
 void players_setMyHealth(int hp, int maxHp);
 void players_onHit(char** w, int n);     /* 575 id damage hp maxhp */
 void players_onDied(void);               /* 576 */
+void players_setMyWorn(int weapon, int head);
+void players_inCombat(int id);           /* shows their health bar for a while */
+void players_swing(int id, int tx, int ty);
+int players_position(int id, int* x, int* y);
+void hitsplat_add(int kind, int id, int amount);   /* kind 0 player, 1 NPC; 0 = a miss */
+void hitsplat_draw(int kind, int id, SDL_Rect tile);
+void healthbar_draw(SDL_Rect tile, int hp, int maxHp);
+
+/* ---- Combat (Npcs.c) and items on the ground (Ground.c) ---- */
+void combat_onAnim(char** w, int n);     /* 590 */
+void npcs_onHit(char** w, int n);        /* 591 */
+void npcs_renderLabels(void);
+void ground_onItem(char** w, int n);     /* 578 id item amount x y */
+void ground_onGone(int id);              /* 579 */
+void ground_clear(void);
+void ground_render(void);
+int ground_at(int x, int y);             /* id of an item lying there, or 0 */
+int ground_pos(int id, int* x, int* y, int* item);
 const char* players_myLook(void);
 void players_render(void);               /* sprites */
 void players_renderLabels(void);         /* chat above heads, hover names */
@@ -87,7 +108,8 @@ int players_at(int i, int* x, int* y);   /* 0 if the slot is empty */
 
 /* ---- Walk.c: click to walk ---- */
 void walk_to(int wx, int wy);            /* world tile; does nothing if you can't stand there */
-void walk_toNpc(ScreenNpc* n);           /* walk next to it, then talk */
+void walk_toNpc(ScreenNpc* n, int attack); /* walk next to it, then talk (or attack) */
+void walk_toGround(int groundId);        /* walk to an item, then pick it up */
 void walk_stop(void);
 int walk_stepReady(void);                /* walking speed limit (slower in water) */
 void walk_noteStep(void);
@@ -122,6 +144,9 @@ void tabs_onPlayerExists(char** w, int n);
 void tabs_onResult(int ok, const char* kind, const char* msg);
 int tabs_unreadMessages(void);
 void tabs_reset(void);
+void tabs_onEquipment(char* data);
+void tabs_onXp(char** w, int n);
+void tabs_onQuest(int quest, int state);
 void builder_renderSettings(SDL_Rect area); /* the map editor controls, in the wrench tab */
 
 /* ---- WorldMap.c ---- */

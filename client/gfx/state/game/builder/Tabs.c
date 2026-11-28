@@ -2,6 +2,7 @@
 #include "../../../GUI.h"
 #include "../../../ui/UI.h"
 #include "../../../ui/Library.h"
+#include "../../../ui/Items.h"
 #include "../hud/HUD.h"
 #include "../../../../net/communication/BuilderNet.h"
 #include "../../../../net/communication/SendMessage.h"
@@ -38,7 +39,7 @@ typedef struct {
 } Msg;
 
 static struct {
-    int attackStyle;                       /* 0 punch, 1 kick (no combat yet) */
+    int attackStyle;                       /* 0 punch, 1 kick (looks only, for now) */
     int inv[INV_SLOTS][2];
     int level, hp, maxHp, power, maxPower, cardio, maxCardio;
     char account[13];
@@ -107,30 +108,15 @@ static void combatTab(SDL_Rect r) {
             T.attackStyle = i;
     }
     ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 170, r.w - 20, T_DIM,
-                   "Combat isn't in the game yet, so attack styles don't do anything for now.");
+                   "To fight, click a creature that can't talk, or right click any creature you can attack. "
+                   "Stand next to it and you'll keep hitting it until one of you wins. Walk away to stop.");
 }
 
 /* ---------------- inventory ---------------- */
 
 static const char* itemName(int id) {
-    switch (id) {
-        case 1: return "Dollar Bill";
-        default: return "Unknown item";
-    }
-}
-
-static SDL_Texture* itemTexture(int id) {
-    static SDL_Texture* cache[16];
-    static int tried[16];
-    if (id <= 0 || id >= 16)
-        return lib_placeholder();
-    if (!tried[id]) {
-        tried[id] = 1;
-        char path[64];
-        snprintf(path, sizeof(path), "data/assets/items/%d.png", id);
-        cache[id] = ui_loadTexture(path);
-    }
-    return cache[id] ? cache[id] : lib_placeholder();
+    const ItemInfo* it = items_get(id);
+    return it ? it->name : "Unknown item";
 }
 
 /* 568 slot,item,amount|... */
@@ -168,28 +154,70 @@ static void inventoryTab(SDL_Rect r) {
         ui_outline(c, 0x7a7a7aff);
         if (T.inv[i][0] > 0 && T.inv[i][1] > 0) {
             SDL_Rect ic = {c.x + 1, c.y + 1, 32, 32};
-            SDL_RenderCopy(uiRenderer, itemTexture(T.inv[i][0]), NULL, &ic);
-            amountText(c.x + 2, c.y + 1, T.inv[i][1]);
+            SDL_RenderCopy(uiRenderer, items_icon(T.inv[i][0]), NULL, &ic);
+            const ItemInfo* it = items_get(T.inv[i][0]);
+            if (T.inv[i][1] > 1 || T.inv[i][0] == 1)     /* stacks (money) show how many */
+                amountText(c.x + 2, c.y + 1, T.inv[i][1]);
             if (ui_hover(c))
                 hover = i;
+            if (ui_clicked(c)) {
+                if (it && it->slot >= 0)
+                    net_equip(i);                        /* wear / wield it */
+                else
+                    ui_toast(1, "%s", it ? it->examine : "Nothing interesting happens.");
+            }
         }
     }
     if (hover >= 0) {
-        char tip[48];
-        snprintf(tip, sizeof(tip), "%s (%d)", itemName(T.inv[hover][0]), T.inv[hover][1]);
+        const ItemInfo* it = items_get(T.inv[hover][0]);
+        char tip[64];
+        if (it && it->slot >= 0)
+            snprintf(tip, sizeof(tip), "%s %s", it->slot == SLOT_WEAPON ? "Wield" : "Wear", it->name);
+        else if (T.inv[hover][1] > 1 || T.inv[hover][0] == 1)
+            snprintf(tip, sizeof(tip), "%s (%d)", itemName(T.inv[hover][0]), T.inv[hover][1]);
+        else
+            snprintf(tip, sizeof(tip), "%s", itemName(T.inv[hover][0]));
         tooltip(tip);
     }
 }
 
 /* ---------------- equipment ---------------- */
 
+static int worn[EQUIP_SLOTS];
+
+/* 577 slot,item|... */
+void tabs_onEquipment(char* data) {
+    memset(worn, 0, sizeof(worn));
+    if (strcmp(data, "-") != 0) {
+        char* save = NULL;
+        for (char* e = strtok_r(data, "|", &save); e; e = strtok_r(NULL, "|", &save)) {
+            int slot, item;
+            if (sscanf(e, "%d,%d", &slot, &item) == 2 && slot >= 0 && slot < EQUIP_SLOTS)
+                worn[slot] = item;
+        }
+    }
+    players_setMyWorn(worn[SLOT_WEAPON], worn[SLOT_HEAD]);
+}
+
+static int bonus(int which) {
+    int total = 0;
+    for (int i = 0; i < EQUIP_SLOTS; i++) {
+        const ItemInfo* it = items_get(worn[i]);
+        if (it)
+            total += which == 0 ? it->damage : which == 1 ? it->accuracy : it->def;
+    }
+    return total;
+}
+
 static void equipmentTab(SDL_Rect r) {
     title(r, "Equipment");
     static SDL_Texture* icons[7];
+    /* boxes in body order, and which equipment slot each one is */
     static const char* names[7] = {"head", "torso", "weapon", "shield", "legs", "hands", "feet"};
     static const char* labels[7] = {"Head", "Torso", "Weapon", "Shield", "Legs", "Hands", "Feet"};
+    static const int slotOf[7] = {SLOT_HEAD, SLOT_TORSO, SLOT_WEAPON, SLOT_SHIELD, SLOT_LEGS, SLOT_HANDS, SLOT_FEET};
     /* laid out like a body: head on top, weapon and shield at the sides */
-    static const int pos[7][2] = {{77, 34}, {77, 88}, {18, 112}, {136, 112}, {77, 142}, {18, 172}, {77, 196}};
+    static const int pos[7][2] = {{77, 30}, {77, 76}, {18, 96}, {136, 96}, {77, 122}, {18, 148}, {77, 168}};
     int hover = -1;
     for (int i = 0; i < 7; i++) {
         if (icons[i] == NULL) {
@@ -199,22 +227,41 @@ static void equipmentTab(SDL_Rect r) {
         }
         SDL_Rect b = {r.x + pos[i][0], r.y + pos[i][1], 38, 38};
         box(b);
-        if (icons[i]) {
-            SDL_Rect ic = {b.x + 3, b.y + 3, 32, 32};
+        int item = worn[slotOf[i]];
+        SDL_Rect ic = {b.x + 3, b.y + 3, 32, 32};
+        if (item)
+            SDL_RenderCopy(uiRenderer, items_icon(item), NULL, &ic);
+        else if (icons[i])
             SDL_RenderCopy(uiRenderer, icons[i], NULL, &ic);
-        }
         if (ui_hover(b))
             hover = i;
+        ui_claim(b);
+        if (item && ui_clicked(b))
+            net_unequip(slotOf[i]);                      /* take it off */
     }
-    ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 252, r.w - 20, T_DIM, "You aren't wearing anything yet.");
+    /* what your equipment adds up to */
+    SDL_Rect st = {r.x + 10, r.y + 216, r.w - 20, 62};
+    box(st);
+    ui_text(UI_FONT_SMALL, st.x + 8, st.y + 5, T_DIM, "EQUIPMENT BONUSES");
+    ui_textf(UI_FONT_NORMAL, st.x + 8, st.y + 20, T_TEXT, "Damage: %+d", bonus(0));
+    ui_textf(UI_FONT_NORMAL, st.x + 96, st.y + 20, T_TEXT, "DEF: %+d", bonus(2));
+    ui_textf(UI_FONT_NORMAL, st.x + 8, st.y + 38, T_TEXT, "Accuracy: %+d", bonus(1));
+    ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 284, r.w - 20, T_DIM,
+                   "Click a worn item to take it off.");
     if (hover >= 0) {
-        char tip[32];
-        snprintf(tip, sizeof(tip), "%s (empty)", labels[hover]);
+        char tip[48];
+        const ItemInfo* it = items_get(worn[slotOf[hover]]);
+        if (it)
+            snprintf(tip, sizeof(tip), "Remove %s", it->name);
+        else
+            snprintf(tip, sizeof(tip), "%s (empty)", labels[hover]);
         tooltip(tip);
     }
 }
 
 /* ---------------- stats ---------------- */
+
+static int xp, xpLevel, xpNext, skillPoints, statInfo = -1;
 
 void tabs_onStats(char** w, int n) {
     if (n < 6)
@@ -231,54 +278,108 @@ void tabs_onStats(char** w, int n) {
     players_setMyHealth(T.hp, T.maxHp);
 }
 
-static void statRow(SDL_Rect r, int y, const char* text, int value, int max, Uint32 color) {
-    SDL_Rect b = {r.x + 10, y, r.w - 20, max > 0 ? 44 : 30};
+/* 593 xp, xp at this level, xp for the next, level, skill points */
+void tabs_onXp(char** w, int n) {
+    if (n < 6)
+        return;
+    xp = atoi(w[1]);
+    xpLevel = atoi(w[2]);
+    xpNext = atoi(w[3]);
+    T.level = atoi(w[4]);
+    skillPoints = atoi(w[5]);
+}
+
+/* a stat box; click it to show (or hide) what the stat does */
+static int statRow(SDL_Rect r, int y, int index, const char* text, int value, int max, Uint32 color) {
+    SDL_Rect b = {r.x + 10, y, r.w - 20, max > 0 ? 36 : 26};
     box(b);
-    ui_text(UI_FONT_NORMAL, b.x + 8, b.y + 7, T_TEXT, text);
+    ui_claim(b);
+    if (ui_hover(b))
+        ui_outline(b, 0x2a2a2aff);
+    ui_text(UI_FONT_NORMAL, b.x + 8, b.y + 4, T_TEXT, text);
     if (max > 0) {
-        SDL_Rect bar = {b.x + 8, b.y + 27, b.w - 16, 9};
+        SDL_Rect bar = {b.x + 8, b.y + 22, b.w - 16, 8};
         ui_fill(bar, 0x3a3a3aff);
         int w = value <= 0 ? 0 : value >= max ? bar.w : bar.w * value / max;
         ui_fill((SDL_Rect){bar.x, bar.y, w, bar.h}, color);
         ui_outline(bar, 0x000000ff);
     }
+    if (ui_clicked(b))
+        statInfo = statInfo == index ? -1 : index;
+    return b.h + 4;
 }
+
+static const char* statHelp[4] = {
+    "Your level goes up as you earn XP in fights. Each new level gives you a skill point to spend on Power or Health.",
+    "How much damage you can take. It comes back slowly when you're safe. At 0 you die and go back to the start.",
+    "How hard you hit. Higher Power means bigger hits and better accuracy.",
+    "Cardio is your breath. It runs down while you swim; when it hits 0 you start to drown.",
+};
 
 static void statsTab(SDL_Rect r) {
     title(r, "Stats");
     char buf[48];
+    int y = r.y + 32;
     snprintf(buf, sizeof(buf), "Level: %d", T.level);
-    statRow(r, r.y + 36, buf, 0, 0, 0);
+    int span = xpNext - xpLevel;
+    y += statRow(r, y, 0, buf, span > 0 ? xp - xpLevel : 0, span > 0 ? span : 1, 0xe0b020ff);
     snprintf(buf, sizeof(buf), "Health: %d/%d", T.hp, T.maxHp);
-    statRow(r, r.y + 74, buf, T.hp, T.maxHp, 0x2fbf2fff);
+    y += statRow(r, y, 1, buf, T.hp, T.maxHp, 0x2fbf2fff);
     snprintf(buf, sizeof(buf), "Power: %d/%d", T.power, T.maxPower);
-    statRow(r, r.y + 126, buf, T.power, T.maxPower, 0x3f7fffff);
+    y += statRow(r, y, 2, buf, T.power, T.maxPower, 0x3f7fffff);
     snprintf(buf, sizeof(buf), "Cardio: %d/%d", T.cardio, T.maxCardio);
-    statRow(r, r.y + 178, buf, T.cardio, T.maxCardio, 0x30c0e0ff);
-    ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 230, r.w - 20, T_DIM,
-                   "Cardio is your breath. It runs down while you swim; when it hits 0 you start to drown. "
-                   "Health comes back slowly when you're safe.");
+    y += statRow(r, y, 3, buf, T.cardio, T.maxCardio, 0x30c0e0ff);
+    ui_textf(UI_FONT_SMALL, r.x + 12, y, T_DIM, "XP: %d  (next level at %d)", xp, xpNext);
+    y += 16;
+    if (statInfo >= 0)                    /* only when you've clicked a stat */
+        ui_textWrapped(UI_FONT_SMALL, r.x + 10, y + 2, r.w - 20, T_TEXT, statHelp[statInfo]);
+    if (skillPoints > 0) {
+        SDL_Rect pick = {r.x + 6, r.y + r.h - 62, r.w - 12, 58};
+        ui_fill(pick, 0xfff3a0ff);
+        ui_outline(pick, 0x7a5a00ff);
+        char head[48];
+        snprintf(head, sizeof(head), skillPoints > 1 ? "Level up! Pick a skill (%d left):" : "Level up! Pick a skill:", skillPoints);
+        ui_text(UI_FONT_SMALL, pick.x + 6, pick.y + 4, 0x3a2a00ff, head);
+        int half = (pick.w - 18) / 2;
+        if (ui_button((SDL_Rect){pick.x + 6, pick.y + 24, half, 26}, "Power"))
+            net_chooseSkill("power");
+        if (ui_button((SDL_Rect){pick.x + 12 + half, pick.y + 24, half, 26}, "Health"))
+            net_chooseSkill("health");
+    }
 }
 
 /* ---------------- quests ---------------- */
 
+static int questState[1];
+
+void tabs_onQuest(int quest, int state) {
+    if (quest >= 0 && quest < 1)
+        questState[quest] = state;
+}
+
 static void questsTab(SDL_Rect r) {
+    int st = questState[0];
+    Uint32 col = st == 0 ? T_RED : st == 1 ? 0xa08000ff : 0x107a10ff;   /* red, yellow, green */
     if (T.questView == 0) {
         title(r, "Quest Book");
         SDL_Rect row = {r.x + 10, r.y + 40, r.w - 20, 20};
         ui_claim(row);
         int h = ui_hover(row);
-        ui_text(UI_FONT_NORMAL, row.x + 4, row.y + 2, T_RED, "Tutorial");
+        ui_text(UI_FONT_NORMAL, row.x + 4, row.y + 2, col, "Tutorial");
         if (h)
-            ui_line(row.x + 4, row.y + 17, row.x + 4 + ui_textWidth(UI_FONT_NORMAL, "Tutorial"), row.y + 17, T_RED);
+            ui_line(row.x + 4, row.y + 17, row.x + 4 + ui_textWidth(UI_FONT_NORMAL, "Tutorial"), row.y + 17, col);
         if (ui_clicked(row))
             T.questView = 1;
-        ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 290, r.w - 20, T_DIM, "Red: not started.");
+        ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 270, r.w - 20, T_DIM, "Red: not started.  Yellow: started.  Green: done.");
     } else {
         if (ui_button((SDL_Rect){r.x + 8, r.y + 8, 28, 24}, "<"))
             T.questView = 0;
-        ui_text(UI_FONT_BIG, r.x + 44, r.y + 8, T_TEXT, "Tutorial");
-        ui_textWrapped(UI_FONT_NORMAL, r.x + 10, r.y + 46, r.w - 20, T_TEXT, "Speak to the Tour Guide to begin this quest.");
+        ui_text(UI_FONT_BIG, r.x + 44, r.y + 8, col, "Tutorial");
+        const char* text = st == 0 ? "Speak to the Tour Guide to begin this quest."
+                         : st == 1 ? "The Tour Guide gave me a sword and asked me to defeat the raccoon in the chunk "
+                                     "just south of him, then bring him its tail."
+                                   : "I brought the Tour Guide a raccoon tail and he made me a Raccoon Tail Hat. Quest complete!";
+        ui_textWrapped(UI_FONT_NORMAL, r.x + 10, r.y + 46, r.w - 20, T_TEXT, text);
     }
 }
 

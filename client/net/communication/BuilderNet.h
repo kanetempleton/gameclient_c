@@ -16,15 +16,22 @@ void net_requestNpcArt(int id);
 void net_saveChunk(int section, const char* mapData);
 /* props: walkable, slow %, damage per second, swim */
 void net_createTile(int walk, int slow, int dps, int swim, const char* name, const char* art);
-void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross);
+/* move: "wander,cross,maxhit,def,respawn" */
+void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, const char* move);
 /* art NULL = keep the picture */
 void net_editTile(int id, int walk, int slow, int dps, int swim, const char* name, const char* art);
-void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross);
+void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, const char* move);
 void net_spawnNpc(int type, int x, int y, const char* dialogue);
 void net_removeNpc(int key);
 void net_setDialogue(int key, const char* dialogue);
 void net_talkTo(int key);
-void net_fetchDialogue(int key);         /* for the dialogue editor: no need to stand next to it */
+void net_fetchDialogue(int key);
+void net_dialogueAction(int key, int action); /* a scripted reply (the tutorial) */
+void net_equip(int invSlot);
+void net_unequip(int equipSlot);
+void net_attack(int npcKey);
+void net_pickUp(int groundId);
+void net_chooseSkill(const char* skill);   /* "power" or "health" */         /* for the dialogue editor: no need to stand next to it */
 void net_requestWorldMap(void);
 void net_travel(int section);
 void net_setLook(const char* look);

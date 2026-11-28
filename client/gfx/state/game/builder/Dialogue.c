@@ -19,6 +19,7 @@
 #define REPLY_CAP 41
 #define T_NEXT -1
 #define T_END 0
+#define T_ACTION -100            /* T_ACTION - N: ask the server for action N */
 
 typedef struct {
     char text[TEXT_CAP];
@@ -44,7 +45,9 @@ static void parse(char* data, Conversation* c) {
             if (splitExact(parts[r], "~", rt, 2) < 2)
                 continue;
             snprintf(c->pages[p].reply[r - 1], REPLY_CAP, "%s", rt[0]);
-            c->pages[p].target[r - 1] = strcmp(rt[1], "n") == 0 ? T_NEXT : atoi(rt[1]);
+            /* "a<N>": a scripted reply the server acts on (the tutorial) */
+            c->pages[p].target[r - 1] = strcmp(rt[1], "n") == 0 ? T_NEXT
+                                      : rt[1][0] == 'a' ? T_ACTION - atoi(rt[1] + 1) : atoi(rt[1]);
         }
     }
     c->count = np > 0 ? np : 1;
@@ -404,7 +407,10 @@ void dialogueBox_render(void) {
         else P.open = 0;
     } else if (chosen >= 0) {
         int t = pg->target[chosen];
-        if (t == T_NEXT) {
+        if (t <= T_ACTION) {
+            net_dialogueAction(P.key, T_ACTION - t);   /* the server answers with what's next */
+            P.open = 0;
+        } else if (t == T_NEXT) {
             if (P.page + 1 < P.c.count) P.page++;
             else P.open = 0;
         } else if (t == T_END || t > P.c.count) {
