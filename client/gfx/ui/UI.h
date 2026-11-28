@@ -29,7 +29,9 @@
 enum { UI_FONT_SMALL = 0, UI_FONT_NORMAL = 1, UI_FONT_BIG = 2, UI_FONT_MONO = 3, UI_FONT_COUNT };
 
 /* text filters for ui_textField */
-enum { UI_FILTER_ANY = 0, UI_FILTER_NAME = 1, UI_FILTER_DIGITS = 2, UI_FILTER_FREE = 3 };
+enum { UI_FILTER_ANY = 0, UI_FILTER_NAME = 1, UI_FILTER_DIGITS = 2, UI_FILTER_FREE = 3,
+       UI_FILTER_PASSWORD = 4 /* lowercase letters and digits, shown as stars */,
+       UI_FILTER_USERNAME = 5 /* lowercase letters, digits and _ */ };
 
 typedef struct {
     int mx, my;            /* mouse position */

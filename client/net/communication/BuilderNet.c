@@ -85,13 +85,19 @@ void net_setDialogue(int key, const char* d) { sendf("551" SPLIT "%d" SPLIT "%s"
 void net_talkTo(int key) { sendf("548" SPLIT "%d", key); }
 void net_requestWorldMap(void) { sendf("549"); }
 void net_travel(int section) { sendf("550" SPLIT "%d", section); }
+void net_setLook(const char* look) { sendf("553" SPLIT "%s", look); }
+void net_requestMinimap(void) { sendf("554"); }
+void net_checkPlayer(const char* name) { sendf("555" SPLIT "%s", name); }
+void net_sendPm(const char* to, const char* text) { sendf("556" SPLIT "%s" SPLIT "%s", to, text); }
+void net_openConvo(const char* other) { sendf("557" SPLIT "%s", other); }
+void net_changePassword(const char* o, const char* n) { sendf("558" SPLIT "%s" SPLIT "%s", o, n); }
 
 int builderNet_handle(char* msg) {
     if (strlen(msg) < 4 || msg[3] != ';')
         return 0;
     char code[4] = {msg[0], msg[1], msg[2], '\0'};
     int c = atoi(code);
-    if (!((c >= 530 && c <= 532) || (c >= 560 && c <= 566)))
+    if (!((c >= 530 && c <= 537) || (c >= 560 && c <= 574)))
         return 0;
     char* w[16];
     int n = splitExact(msg, SPLIT, w, 16);
@@ -112,6 +118,23 @@ int builderNet_handle(char* msg) {
         case 564: if (n > 1) lib_onNpcCatalog(w[1]); break;
         case 565: if (n > 2) lib_onNpcArt(atoi(w[1]), w[2]); break;
         case 566: worldMap_onMessage(w, n); break;
+        case 533: players_onHere(w, n); break;
+        case 534: if (n > 1) players_onGone(atoi(w[1])); break;
+        case 537:
+            if (n > 2) {
+                players_setMyLook(w[1]);
+                if (atoi(w[2]) == 0)
+                    customize_open(1);     /* first login: make your character */
+            }
+            break;
+        case 567: minimap_onData(w, n); break;
+        case 568: if (n > 1) tabs_onInventory(w[1]); break;
+        case 569: tabs_onStats(w, n); break;
+        case 570: tabs_onPlayerExists(w, n); break;
+        case 571: if (n > 1) tabs_onPmList(w[1]); break;
+        case 572: tabs_onPmHistory(w, n); break;
+        case 573: tabs_onPmNew(w, n); break;
+        case 574: tabs_onAccount(w, n); break;
     }
     return 1;
 }

@@ -7,10 +7,13 @@ This is the client for a small 2D multiplayer game I wrote from scratch in C wit
 - anyone can build on blank parts of the map
 - players draw their own tiles and NPCs in a pixel art editor
 - players write what their NPCs say
+- every player designs their own character, and there are private messages, a minimap and RuneScape-style menus
 
 The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 
 ![Screenshots: talking to an NPC, the map editor, the pixel art editor and the world map](docs/screenshots.png)
+
+![Screenshots: the character creator, chat above heads with the inventory, private messages, and the equipment tab](docs/interface.png)
 
 > All of the client's code is in the `client/` folder. The files at the top level of this repo were uploaded there by mistake in 2019 and aren't used.
 
@@ -18,15 +21,35 @@ The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 
 | | |
 |--|--|
-| Log in | type a username, **Tab**, a password, click **Enter**. A new username creates an account. |
+| Log in | type a username, **Tab**, a password, click **Enter**. A new username creates an account, and you design your character before you start. |
 | Move | arrow keys |
-| Chat | type, then **Enter** (players in the same chunk see it) |
+| Chat | type, then **Enter**. Players in the same chunk see it in the chat box and in yellow above your head. |
+| See who someone is | hover the mouse over them |
 | Talk to an NPC | click it |
+| Minimap | bottom right: your chunk and the eight around it. Click it for the world map. |
 | World map | the map icon (top right). Click a chunk, then **Travel here** |
+
+### Menus
+
+The icons at the top right open these tabs:
+
+| Icon | Tab |
+|--|--|
+| Sword | **Combat Options:** pick Punch or Kick (combat isn't in the game yet) |
+| Sack | **Inventory:** 40 slots. Everyone starts with $25. |
+| Helmet | **Equipment:** head, torso, legs, feet, hands, weapon and shield slots |
+| Graph | **Stats:** level, health and power |
+| Book | **Quest Book** |
+| Map | the world map |
+| Chat bubble | **Messages:** private messages. Click **Message player** and type a name, or click a conversation. Unread messages show as a red badge. |
+| Note | **Music Player** (no songs yet) |
+| Wrench | **Settings:** the map editor and **Change appearance** |
+| "i" | **Information:** your account, change your password, and the game version |
+| Exit | **Log out** |
 
 ### Building
 
-Click **Open Map Editor** in the panel at the bottom right.
+Open the wrench tab (top right) and click **Open Map Editor**.
 
 - **Painting tiles**
   - Pick a tile from the drop-down list. You can type to search it.
@@ -105,4 +128,7 @@ In 2026 I brought it back:
 
 - **Browser build:** a WebAssembly version with a WebSocket connection.
 - **Bug fixes:** memory and crash bugs, such as buffer overflows in text rendering and the login screen.
-- **New features:** the builder, the NPC art and dialogue, and the world map.
+- **New features:**
+  - the builder, the NPC art and dialogue, and the world map
+  - a character creator: body, skin, hair, shirt, legs and colours, drawn in layers
+  - chat above heads, names on hover, a minimap, private messages and the menu tabs

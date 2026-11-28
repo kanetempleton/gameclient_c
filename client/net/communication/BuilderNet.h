@@ -22,4 +22,10 @@ void net_setDialogue(int key, const char* dialogue);
 void net_talkTo(int key);
 void net_requestWorldMap(void);
 void net_travel(int section);
+void net_setLook(const char* look);
+void net_requestMinimap(void);
+void net_checkPlayer(const char* name);
+void net_sendPm(const char* to, const char* text);
+void net_openConvo(const char* other);
+void net_changePassword(const char* oldPass, const char* newPass);
 #endif

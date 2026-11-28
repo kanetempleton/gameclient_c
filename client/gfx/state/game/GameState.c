@@ -32,6 +32,8 @@ void initGameState(GameState* gs, SDL_Renderer* rend) {
     initControlPanel(gameCPanel,rend);
     gameInfoBox = newInfoBox();
     initInfoBox(gameInfoBox);
+    tabs_reset();
+    players_clear();
     pthread_mutex_unlock(&clientLock);
     //sendPlayerInfoRequest();
 }
@@ -47,12 +49,14 @@ void renderGameState(GameState* gs) {
         return;
     ui_beginFrame();
     SDL_RenderCopy(gs->stateRenderer,gs->gameFrameTexture,NULL,NULL);
-    renderMap(gs->gameMap,yourPlayer);       //tiles, other players, you
+    renderMap(gs->gameMap,yourPlayer);       //tiles
     npcs_render();
+    players_render();                        //other players and you
     builder_renderMapLayer();                //editor grid/painting, NPC clicks
-    renderHUD(gs->gameHUD,gs->stateRenderer);
-    builder_renderPanel();                   //the control panel (bottom right)
+    players_renderLabels();                  //chat above heads, hover names
     renderInfoBox(gameInfoBox,gs->stateRenderer);
+    minimap_render((SDL_Rect){PANEL_X,PANEL_Y,PANEL_W,PANEL_H});
+    renderHUD(gs->gameHUD,gs->stateRenderer);//icons and the open tab (its drop-downs can spill over the rest)
     builder_renderOverlays();                //dialogue box, popups, editors, world map
     ui_endFrame();
     net_pump();                              //queued art requests
@@ -79,7 +83,9 @@ void processKeys_Game(GameState* gs, int keysym) {
 }
 
 void processClicks_Game(GameState* gs, int clickX, int clickY) {
-    //the map, control panel and builder windows handle their own clicks
+    //the map, tabs and builder windows handle their own clicks
+    if (builder_modalOpen())
+        return;
     processClicks_HUD(gs->gameHUD,clickX,clickY);
 }
 

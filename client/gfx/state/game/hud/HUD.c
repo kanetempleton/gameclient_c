@@ -8,6 +8,8 @@
 #include "../../../../net/communication/SendMessage.h"
 #include "menus/PlayerInfoMenu.h"
 #include "../builder/Builder.h"
+#include "../../../ui/UI.h"
+#include <stdio.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -102,15 +104,20 @@ void renderHUD(GameHUD* hud, SDL_Renderer* r) {
         //SDL_RenderCopy(Main_Renderer,hud->menuIcon[i],NULL,&iconRect);
         //SDL_RenderCopy(Main_Renderer,hud->menuIcon2[i],NULL,&iconRect2);
     }
-    switch (*(hud->activeMenu)) {
-        case SETTINGS_MENU_ID:
-            renderSettingsMenu(hud->hudMenu[SETTINGS_MENU_ID],r);
-            break;
+    tabs_render(*(hud->activeMenu));
+    int unread = tabs_unreadMessages();
+    if (unread > 0) {                      /* badge on the messages icon */
+        char n[8];
+        snprintf(n, sizeof(n), "%d", unread > 99 ? 99 : unread);
+        int w = ui_textWidth(UI_FONT_SMALL, n) + 6;
+        SDL_Rect badge = {HUD_START_X + TILE_SIZE * (CHAT_MENU_ID % 6) + TILE_SIZE - w - 1, HUD_START_Y + TILE_SIZE + 1, w, 13};
+        ui_fill(badge, 0xd01010ff);
+        ui_outline(badge, 0x000000ff);
+        ui_textCentered(UI_FONT_SMALL, badge, 0xffffffff, n);
     }
 }
 void switchToMenu(GameHUD* hud, int switchTo) {
     *(hud->activeMenu)=switchTo;
-    printf("[game menu] switched to %d\n",*(hud->activeMenu));
 }
 void processClicks_HUD(GameHUD* hud, int clickX, int clickY) {
     if (clickX>=HUD_START_X && clickX<=(HUD_START_X+HUD_WIDTH)
@@ -122,56 +129,9 @@ void processClicks_HUD(GameHUD* hud, int clickX, int clickY) {
                 worldMap_open();
                 return;
             }
+            if (spaceNum == BLANK2_MENU_ID) //no tab here yet
+                return;
             switchToMenu(hud,spaceNum);
-            switch (spaceNum) {
-                case COMBAT_MENU_ID:
-                    printf("[combat menu] Not supported.\n");
-                    break;
-                case SKILL_MENU_ID:
-                    printf("[skill menu] Not supported.\n");
-                    break;
-                case INVENTORY_MENU_ID:
-                    printf("[inventory menu] Not supported.\n");
-                    break;
-                case EQUIPMENT_MENU_ID:
-                    printf("[equipment menu] Not supported.\n");
-                    break;
-                case ADVENTURE_MENU_ID:
-                    printf("[adventure menu] Not supported.\n");
-                    break;
-
-                    //bottom row
-                case CHAT_MENU_ID:
-                    printf("[chat menu] Not supported.\n");
-                    break;
-                case MUSIC_MENU_ID:
-                    printf("[music menu] Not supported.\n");
-                    break;
-                case BLANK2_MENU_ID:
-                    printf("[blank menu 2] Not supported.\n");
-                    break;
-                case SETTINGS_MENU_ID:
-                    openSettingsMenu(hud->hudMenu[SETTINGS_MENU_ID]);
-                    break;
-                case PLAYERINFO_MENU_ID:
-                    printf("[player info menu] Not supported.\n");
-                    break;
-                case LOGOUT_MENU_ID:
-                    sendLogoutRequest();
-#ifdef __EMSCRIPTEN__
-                    //on the website, Exit goes back to the game's blog page
-                    EM_ASM({
-                        if (window.gameExit) window.gameExit();
-                        else window.location.href = '/gamedevc';
-                    });
-#endif
-                    break;
-            }
-    }
-    switch (*(hud->activeMenu)) {
-        case SETTINGS_MENU_ID:
-            processClicks_Settings(hud->hudMenu[SETTINGS_MENU_ID],clickX,clickY);
-            break;
     }
 }
 

@@ -117,11 +117,9 @@ void renderMap(Map* m, Player* p) {
             c=c+3;
             //tiles come from the tile library (built-in PNGs or player-made art)
             SDL_RenderCopy(m->renderer,tiles_texture((int)strtol(curTile,NULL,36)),NULL,&rendAt);
-            if (*(m->rendPlayers[j][i])>-1)
-                SDL_RenderCopy(m->renderer,m->otherPlayer,NULL,&rendAt);
         }
     }
-    renderPlayer(p);
+    //players (you included) are drawn by players_render with their own looks
 }
 
 

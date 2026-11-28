@@ -231,6 +231,7 @@ void handleReply(ReplyHandler* rh, char* repl) {
                     }*/
                     printf("gonna add chat entry: %s,%s\n",publicChatFrom,token);
                     addEntryToInfoBox(gameInfoBox, publicChatFrom, token);
+                    players_onChat(publicChatFrom, token); //yellow text over their head
                     free(publicChatFrom);
                     pthread_mutex_unlock(&clientLock);
                     break;

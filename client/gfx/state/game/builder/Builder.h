@@ -24,7 +24,6 @@ void builder_onResult(int ok, const char* kind, int id, const char* msg);
 int builder_allowMove(int x, int y);     /* 0 = don't walk there (unsaved edits) */
 int builder_currentSection(void);
 void builder_renderMapLayer(void);       /* grid, painting, NPC clicks */
-void builder_renderPanel(void);          /* the control panel area */
 void builder_renderOverlays(void);       /* popups and full-window tools, last */
 int builder_modalOpen(void);
 void builder_selectTile(int id);
@@ -68,6 +67,47 @@ void dialogue_onReceived(int key, char* data);
 int dialogueBox_isOpen(void);
 void dialogueBox_close(void);
 void dialogueBox_render(void);
+
+/* ---- Players.c: you and the other players in your chunk ---- */
+void players_clear(void);
+void players_onHere(char** w, int n);    /* 533 id x y name look */
+void players_onGone(int id);             /* 534 id */
+void players_onChat(const char* name, const char* text);
+void players_setMyLook(const char* look);
+const char* players_myLook(void);
+void players_render(void);               /* sprites */
+void players_renderLabels(void);         /* chat above heads, hover names */
+int players_count(void);
+int players_at(int i, int* x, int* y);   /* 0 if the slot is empty */
+
+/* ---- Customize.c: character creator ---- */
+void customize_open(int required);
+int customize_isOpen(void);
+void customize_render(void);
+
+/* ---- Minimap.c ---- */
+void minimap_onData(char** w, int n);
+void minimap_request(void);
+void minimap_reset(void);
+void minimap_render(SDL_Rect area);
+
+/* ---- Tabs.c: the HUD menus ---- */
+#define MENU_X 448
+#define MENU_Y 64
+#define MENU_W 192
+#define MENU_H 320
+void tabs_render(int tab);
+void tabs_onInventory(char* data);
+void tabs_onStats(char** w, int n);
+void tabs_onAccount(char** w, int n);
+void tabs_onPmList(char* data);
+void tabs_onPmHistory(char** w, int n);
+void tabs_onPmNew(char** w, int n);
+void tabs_onPlayerExists(char** w, int n);
+void tabs_onResult(int ok, const char* kind, const char* msg);
+int tabs_unreadMessages(void);
+void tabs_reset(void);
+void builder_renderSettings(SDL_Rect area); /* the map editor controls, in the wrench tab */
 
 /* ---- WorldMap.c ---- */
 void worldMap_open(void);

@@ -146,6 +146,10 @@ void builder_onMapLoaded(void) {
 }
 
 void builder_onResult(int ok, const char* kind, int id, const char* msg) {
+    if (strcmp(kind, "pm") == 0 || strcmp(kind, "password") == 0) {
+        tabs_onResult(ok, kind, msg);      /* shown inside the tab */
+        return;
+    }
     if (strcmp(kind, "tile") == 0 || strcmp(kind, "npc") == 0) {
         pixelEditor_onResult(ok, kind, id, msg);
         return;
@@ -184,7 +188,7 @@ int builder_allowMove(int x, int y) {
 }
 
 int builder_modalOpen(void) {
-    return pixelEditor_isOpen() || dialogueEditor_isOpen() || worldMap_isOpen();
+    return pixelEditor_isOpen() || dialogueEditor_isOpen() || worldMap_isOpen() || customize_isOpen();
 }
 
 /* ---------------- map cells ---------------- */
@@ -501,12 +505,11 @@ static void idlePanel(SDL_Rect p) {
         builder_setEditing(1);
     if (ui_button((SDL_Rect){p.x + 10, p.y + 128, p.w - 20, 26}, "World Map"))
         worldMap_open();
-    ui_text(UI_FONT_SMALL, p.x + 10, p.y + 164, 0x777777ff, "Chat: type, then press Enter.");
 }
 
 static void tilesPanel(SDL_Rect p) {
     SDL_Rect drop = {p.x + 6, p.y + 26, p.w - 12, 30};
-    SDL_Rect popup = {p.x + 4, 68, p.w - 8, p.y - 72};
+    SDL_Rect popup = {p.x - 236, drop.y, 232, 572 - drop.y}  /* opens over the map, beside the tab */;
     int sel = tiles_indexOf(B.tile);
     int picked = ui_dropList(&B.tileDrop, drop, popup, tiles_count(), tileItem, NULL, sel, "Pick a tile...");
     if (picked >= 0) {
@@ -549,7 +552,7 @@ static void tilesPanel(SDL_Rect p) {
 static void npcsPanel(SDL_Rect p) {
     ui_text(UI_FONT_SMALL, p.x + 8, p.y + 24, UI_DIM, "NPC to place:");
     SDL_Rect drop = {p.x + 6, p.y + 38, p.w - 12, 30};
-    SDL_Rect popup = {p.x + 4, 68, p.w - 8, p.y - 72};
+    SDL_Rect popup = {p.x - 236, drop.y, 232, 572 - drop.y}  /* opens over the map, beside the tab */;
     if (B.npcType < 0 && npcTypes_count() > 0)
         B.npcType = npcTypes_at(0)->id;
     int picked = ui_dropList(&B.npcDrop, drop, popup, npcTypes_count(), npcItem, NULL, npcTypes_indexOf(B.npcType), "Pick an NPC...");
@@ -574,10 +577,17 @@ static void npcsPanel(SDL_Rect p) {
                              : "Locked chunk: you can't place NPCs here, but you can still create them.");
 }
 
-void builder_renderPanel(void) {
-    SDL_Rect p = {PANEL_X, PANEL_Y, PANEL_W, PANEL_H};
-    ui_claim(p);
+/* the wrench tab: map editor controls, then your appearance */
+void builder_renderSettings(SDL_Rect area) {
+    ui_claim(area);
+    ui_text(UI_FONT_BIG, area.x + 10, area.y + 6, 0x101010ff, "Settings");
+    SDL_Rect p = {area.x + 4, area.y + 30, area.w - 8, PANEL_H};
     ui_panel(p);
+    int below = p.y + p.h + 8;
+    if (ui_button((SDL_Rect){area.x + 10, below, area.w - 20, 26}, "Change appearance"))
+        customize_open(0);
+    ui_textWrapped(UI_FONT_SMALL, area.x + 10, below + 34, area.w - 20, 0x383838ff,
+                   "Chat: type, then press Enter. Hover over a player to see their name.");
     if (!B.editing) {
         idlePanel(p);
         return;
@@ -607,6 +617,8 @@ void builder_renderOverlays(void) {
         dialogueEditor_render();
     if (worldMap_isOpen())
         worldMap_render();
+    if (customize_isOpen())
+        customize_render();
     ui.modalOpen = builder_modalOpen();
     ui_renderToast((SDL_Rect){0, 20, VIEW_W, VIEW_H - 20});
 }

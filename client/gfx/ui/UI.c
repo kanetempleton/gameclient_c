@@ -386,6 +386,10 @@ static int allowedChar(int filter, unsigned char c) {
             return isdigit(c);
         case UI_FILTER_FREE:
             return strchr(";+|^~\\", c) == NULL;
+        case UI_FILTER_PASSWORD:
+            return islower(c) || isdigit(c);
+        case UI_FILTER_USERNAME:
+            return islower(c) || isdigit(c) || c == '_';
         default:
             return c != ';';                 /* ";+;" separates message fields */
     }
@@ -437,12 +441,20 @@ int ui_textField(SDL_Rect r, char* buf, int cap, int filter, const char* placeho
     int ty = r.y + (r.h - fh) / 2;
     SDL_Rect clip = {r.x + 4, r.y, r.w - 8, r.h};
     SDL_RenderSetClipRect(uiRenderer, &clip);
-    int w = ui_textWidth(UI_FONT_NORMAL, buf);
+    char stars[64];
+    const char* shown = buf;
+    if (filter == UI_FILTER_PASSWORD) {
+        size_t n = strlen(buf) < sizeof(stars) - 1 ? strlen(buf) : sizeof(stars) - 1;
+        memset(stars, '*', n);
+        stars[n] = '\0';
+        shown = stars;
+    }
+    int w = ui_textWidth(UI_FONT_NORMAL, shown);
     int x = r.x + 5;
     if (w > r.w - 12)
         x -= w - (r.w - 12);             /* keep the end visible */
     if (*buf)
-        ui_text(UI_FONT_NORMAL, x, ty, UI_TEXT, buf);
+        ui_text(UI_FONT_NORMAL, x, ty, UI_TEXT, shown);
     else if (placeholder && !focused)
         ui_text(UI_FONT_NORMAL, x, ty, 0x6f6f6fff, placeholder);
     if (focused)
