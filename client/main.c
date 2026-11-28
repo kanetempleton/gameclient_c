@@ -36,11 +36,18 @@ int main(int argc, char *argv[]) {
     initReplyHandler(rh,mainGUI);
     initClient(mainClient,rh,0);
 
+#ifdef __EMSCRIPTEN__
+    // browser: no threads. Connect now; the GUI loop polls the network.
+    if (clientConnect() != 0)
+        printf("could not reach the game server\n");
+    loadGUIWindow(mainGUI);
+#else
     int rc1 = pthread_create(&clientThread,NULL,&startClient,(void*)mainClient);
     void * rval1;
     if (!dontusethegui)
         loadGUIWindow(mainGUI);
     rc1 = pthread_join(clientThread, &rval1);
+#endif
     //exit(0);
     /*
     int rc2 = pthread_create(&clientThread,NULL,&startClient,(void*)client);

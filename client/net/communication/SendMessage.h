@@ -2,7 +2,7 @@
 #define H_SENDMESSAGE
 #include "../client.h"
 void messageToServer(char* m);
-void sendLoginRequest();
+void sendLoginRequest(Player* p, char* user, char* pass);
 void sendPlayerInfoRequest();
 void sendUpdatePlayerCoordinatesRequest(int x, int y);
 void sendLogoutRequest();

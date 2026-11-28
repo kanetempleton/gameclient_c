@@ -1,7 +1,7 @@
 #ifndef H_SPRITECACHE
 #define H_SPRITECACHE
 #include "SDL2/SDL.h"
-#include "SDL2_ttf/SDL_ttf.h"
+#include "SDL2/SDL_ttf.h"
 
 #define INFOBOX_NUM_SPRITES 17
 #define MENU_PLAYERINFO_NUM_SPRITES 2

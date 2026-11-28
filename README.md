@@ -20,3 +20,23 @@ open terminal/command prompt
 ** YOU MAY NEED THE SDL2 LIBRARY INSTALLED ON YOUR COMPUTER TO SUCCESSFULLY COMPILE THIS
 - try skipping step 2 if you are on a mac and see if the already-compiled output files will run fine
 - if this doesn't work and you're determined to run it, google how to intsall SDL2
+
+
+## Browser version (2026 update)
+
+The client also builds to WebAssembly with Emscripten and runs in a web page
+(kanetempleton.com/play):
+
+```
+brew install emscripten     # once
+cd client
+./build_web.sh              # writes web/game.js, game.wasm, game.data
+```
+
+In the browser the socket becomes a WebSocket to the URL the page sets in
+`Module.websocket.url`; the website relays it to the game server. Networking
+runs on the main loop instead of a thread there (see `net/client.c`).
+
+The native build still works (`./compile.sh`, needs SDL2, SDL2_image and
+SDL2_ttf, e.g. `brew install sdl2 sdl2_image sdl2_ttf`). Set `GAME_HOST` /
+`GAME_PORT` to connect somewhere other than 127.0.0.1:10000.

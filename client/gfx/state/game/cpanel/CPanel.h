@@ -2,7 +2,7 @@
 #define H_CPANEL
 #include "SDL2/SDL.h"
 #include "../../../component/button.h"
-#include "SDL2_ttf/SDL_ttf.h"
+#include "SDL2/SDL_ttf.h"
 #include "../../../text/KeyboardHandler.h"
 
 //graphics constants

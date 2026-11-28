@@ -1,5 +1,5 @@
 #include "MapEditor.h"
-#include "SDL2_ttf/SDL_ttf.h"
+#include "SDL2/SDL_ttf.h"
 #include "../../../../GUI.h"
 #include "../../../../../net/communication/SendMessage.h"
 

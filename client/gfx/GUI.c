@@ -2,7 +2,7 @@
 #include "GUI.h"
 #include "SDL2/SDL.h"
 #include "SDL2/SDL_image.h"
-#include "SDL2_ttf/SDL_ttf.h"
+#include "SDL2/SDL_ttf.h"
 #include "../net/client.h"
 #include "text/KeyboardHandler.h"
 #include "text/KeyboardConstants.h"
@@ -184,7 +184,10 @@ void loadGUIWindow(GUI * me) {
                 //printf("key: (%d)\n",e.key.keysym.scancode);
             }
         }
-        SDL_Delay(5);
+#ifdef __EMSCRIPTEN__
+        clientPoll(); //browser build: networking runs on this loop (no threads)
+#endif
+        SDL_Delay(5); //in the browser this yields to the page (Asyncify)
 
     }
 

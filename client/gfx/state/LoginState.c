@@ -2,7 +2,7 @@
 #include "LoginState.h"
 #include "SDL2/SDL.h"
 #include "SDL2/SDL_image.h"
-#include "SDL2_ttf/SDL_ttf.h"
+#include "SDL2/SDL_ttf.h"
 #include "../text/KeyboardHandler.h"
 #include "../text/KeyboardConstants.h"
 #include "../component/button.h"
