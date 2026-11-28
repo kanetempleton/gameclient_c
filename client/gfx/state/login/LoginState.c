@@ -10,6 +10,9 @@
 #include "../../../net/client.h"
 #include "../../../net/communication/Codes.h"
 #include <string.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "../../../net/communication/SendMessage.h"
 
 LoginState* newLoginState() {
@@ -201,6 +204,13 @@ void processClicks_Login(LoginState* state, int clickX, int clickY) {
                     }
                     break;
                 case 1: //click "exit" button
+#ifdef __EMSCRIPTEN__
+                    //on the website, Exit goes back to the game's blog page
+                    EM_ASM({
+                        if (window.gameExit) window.gameExit();
+                        else window.location.href = '/gamedevc';
+                    });
+#endif
                     quitGUI();
                     shutDownClient();
                     break;

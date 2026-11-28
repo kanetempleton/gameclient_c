@@ -9,9 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
 
 /* The twelve HUD tabs (top right). Each draws into the menu area below
  * the icons: MENU_X, MENU_Y, MENU_W x MENU_H. */
@@ -53,6 +50,7 @@ static struct {
     int nConvos, listScroll;
     char prompt[13];
     int checking;
+    Uint32 checkingAt;
     char promptErr[64];
     char other[13];
     Msg msgs[MAX_MSGS];
@@ -468,6 +466,10 @@ static void messagesList(SDL_Rect r) {
 }
 
 static void messagesPrompt(SDL_Rect r) {
+    if (T.checking && SDL_GetTicks() - T.checkingAt > 5000) {
+        T.checking = 0;
+        snprintf(T.promptErr, sizeof(T.promptErr), "No answer from the server. Try again.");
+    }
     title(r, "Message player");
     ui_text(UI_FONT_SMALL, r.x + 10, r.y + 36, T_DIM, "Player name:");
     int enter = ui_textField((SDL_Rect){r.x + 10, r.y + 52, r.w - 20, 26}, T.prompt, sizeof(T.prompt), UI_FILTER_USERNAME, "e.g. kane");
@@ -478,6 +480,7 @@ static void messagesPrompt(SDL_Rect r) {
             snprintf(T.promptErr, sizeof(T.promptErr), "Type a player's name first.");
         } else {
             T.checking = 1;
+            T.checkingAt = SDL_GetTicks();
             net_checkPlayer(T.prompt);
         }
     }
@@ -691,17 +694,10 @@ static void infoTab(SDL_Rect r) {
 
 static void exitTab(SDL_Rect r) {
     title(r, "Log out");
-    ui_textWrapped(UI_FONT_NORMAL, r.x + 10, r.y + 36, r.w - 20, T_TEXT, "Thanks for playing! Your character and everything you built are saved.");
+    ui_textWrapped(UI_FONT_NORMAL, r.x + 10, r.y + 36, r.w - 20, T_TEXT, "Thanks for playing! Your character and everything you built are saved. Logging out takes you back to the login screen.");
     if (ui_button((SDL_Rect){r.x + 10, r.y + 90, r.w - 20, 32}, "Log out")) {
         players_clear();
         sendLogoutRequest();
-#ifdef __EMSCRIPTEN__
-        /* on the website, logging out goes back to the game's blog page */
-        EM_ASM({
-            if (window.gameExit) window.gameExit();
-            else window.location.href = '/gamedevc';
-        });
-#endif
     }
 }
 

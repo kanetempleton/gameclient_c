@@ -34,10 +34,12 @@ void minimap_reset(void) {
 }
 
 void minimap_request(void) {
+    static Uint32 askedAt;
     int sec = computeMapDataSection(*(yourPlayer->absX), *(yourPlayer->absY));
-    if (sec == requestedFor)
-        return;
+    if (sec == requestedFor && (sec == centerSection || SDL_GetTicks() - askedAt < 3000))
+        return;                            /* asked already (ask again if no answer in 3s) */
     requestedFor = sec;
+    askedAt = SDL_GetTicks();
     net_requestMinimap();
 }
 
@@ -106,46 +108,51 @@ void minimap_render(SDL_Rect area) {
     int ox = area.x + (area.w - 3 * cw) / 2, oy = area.y + 22;
     SDL_Rect mapArea = {ox, oy, 3 * cw, 3 * ch};
     ui_fill(mapArea, 0x05070bff);
-    if (centerSection == mySec) {
-        char* live = mainGUI->gameState->gameMap->mapstring;
-        for (int i = 0; i < 9; i++) {
-            MiniChunk* c = &grid[i];
-            if (i == 4 && live) {          /* your chunk: draw what you see, edits included */
-                c->has = 1;
-                for (int t = 0; t < CT; t++) {
-                    char code[4] = {live[3 * t], live[3 * t + 1], live[3 * t + 2], '\0'};
-                    c->tiles[t] = (unsigned short)strtol(code, NULL, 36);
-                }
-                buildTexture(c, live);
-            } else {
-                buildTexture(c, c->has ? "built" : "blank");
+    /* your chunk is drawn from the map you're standing on, so it shows at
+     * once; the eight around it fill in when the server's answer arrives */
+    int haveNeighbours = centerSection == mySec;
+    char* live = mainGUI->gameState->gameMap->mapstring;
+    for (int i = 0; i < 9; i++) {
+        MiniChunk* c = &grid[i];
+        SDL_Rect r = {ox + (i % 3) * cw, oy + (i / 3) * ch, cw, ch};
+        if (i == 4) {
+            if (live == NULL || strlen(live) < CT * 3)
+                continue;
+            c->has = 1;
+            for (int t = 0; t < CT; t++) {
+                char code[4] = {live[3 * t], live[3 * t + 1], live[3 * t + 2], '\0'};
+                c->tiles[t] = (unsigned short)strtol(code, NULL, 36);
             }
-            SDL_Rect r = {ox + (i % 3) * cw, oy + (i / 3) * ch, cw, ch};
-            SDL_RenderCopy(uiRenderer, c->tex, NULL, &r);
+            buildTexture(c, live);
+        } else if (haveNeighbours) {
+            buildTexture(c, c->has ? "built" : "blank");
+        } else {
+            continue;                      /* not here yet: leave it dark */
         }
-        /* chunk borders */
-        for (int k = 1; k < 3; k++) {
-            ui_line(ox + k * cw, oy, ox + k * cw, oy + 3 * ch - 1, 0x00000080);
-            ui_line(ox, oy + k * ch, ox + 3 * cw - 1, oy + k * ch, 0x00000080);
-        }
-        ui_outline((SDL_Rect){ox + cw - 1, oy + ch - 1, cw + 2, ch + 2}, 0xffffff60);
-        /* NPCs (cyan) and other players (yellow) in your chunk */
-        for (int i = 0; i < npcs_count(); i++) {
-            ScreenNpc* n = npcs_slot(i);
-            if (n && computeMapDataSection(n->x, n->y) == mySec)
-                ui_fill((SDL_Rect){ox + cw + (n->x % MAP_WIDTH) * PX + 1, oy + ch + (n->y % MAP_HEIGHT) * PX + 1, 2, 2}, UI_CYAN);
-        }
-        for (int i = 0; i < players_count(); i++) {
-            int x, y;
-            if (players_at(i, &x, &y))
-                ui_fill((SDL_Rect){ox + cw + (x % MAP_WIDTH) * PX + 1, oy + ch + (y % MAP_HEIGHT) * PX + 1, 2, 2}, UI_YELLOW);
-        }
-        /* you */
+        SDL_RenderCopy(uiRenderer, c->tex, NULL, &r);
+    }
+    /* chunk borders */
+    for (int k = 1; k < 3; k++) {
+        ui_line(ox + k * cw, oy, ox + k * cw, oy + 3 * ch - 1, 0x00000080);
+        ui_line(ox, oy + k * ch, ox + 3 * cw - 1, oy + k * ch, 0x00000080);
+    }
+    ui_outline((SDL_Rect){ox + cw - 1, oy + ch - 1, cw + 2, ch + 2}, 0xffffff60);
+    /* NPCs (cyan) and other players (yellow) in your chunk */
+    for (int i = 0; i < npcs_count(); i++) {
+        ScreenNpc* n = npcs_slot(i);
+        if (n && computeMapDataSection(n->x, n->y) == mySec)
+            ui_fill((SDL_Rect){ox + cw + (n->x % MAP_WIDTH) * PX + 1, oy + ch + (n->y % MAP_HEIGHT) * PX + 1, 2, 2}, UI_CYAN);
+    }
+    for (int i = 0; i < players_count(); i++) {
+        int x, y;
+        if (players_at(i, &x, &y))
+            ui_fill((SDL_Rect){ox + cw + (x % MAP_WIDTH) * PX, oy + ch + (y % MAP_HEIGHT) * PX, PX, PX}, 0xffe000ff);
+    }
+    /* you */
+    if (px >= 0 && py >= 0) {
         SDL_Rect dot = {ox + cw + (px % MAP_WIDTH) * PX - 1, oy + ch + (py % MAP_HEIGHT) * PX - 1, PX + 2, PX + 2};
         ui_fill(dot, 0x000000ff);
         ui_fill((SDL_Rect){dot.x + 1, dot.y + 1, PX, PX}, 0xffffffff);
-    } else {
-        ui_textCentered(UI_FONT_SMALL, mapArea, UI_DIM, "Loading...");
     }
     ui_outline(mapArea, 0x777777ff);
     ui_text(UI_FONT_SMALL, area.x + 8, area.y + area.h - 16, 0x777777ff, "Click for the world map");
