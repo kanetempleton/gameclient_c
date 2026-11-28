@@ -80,6 +80,14 @@ void players_renderLabels(void);         /* chat above heads, hover names */
 int players_count(void);
 int players_at(int i, int* x, int* y);   /* 0 if the slot is empty */
 
+/* ---- Walk.c: click to walk ---- */
+void walk_to(int wx, int wy);            /* world tile; does nothing if you can't stand there */
+void walk_toNpc(ScreenNpc* n);           /* walk next to it, then talk */
+void walk_stop(void);
+int walk_isActive(void);
+void walk_update(void);                  /* every frame */
+void walk_render(void);                  /* destination marker */
+
 /* ---- Customize.c: character creator ---- */
 void customize_open(int required);
 int customize_isOpen(void);

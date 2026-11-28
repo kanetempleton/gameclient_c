@@ -83,6 +83,7 @@ void net_spawnNpc(int type, int x, int y, const char* d) {
 void net_removeNpc(int key) { sendf("547" SPLIT "%d", key); }
 void net_setDialogue(int key, const char* d) { sendf("551" SPLIT "%d" SPLIT "%s", key, (d && *d) ? d : "-"); }
 void net_talkTo(int key) { sendf("548" SPLIT "%d", key); }
+void net_fetchDialogue(int key) { sendf("548" SPLIT "%d" SPLIT "edit", key); }
 void net_requestWorldMap(void) { sendf("549"); }
 void net_travel(int section) { sendf("550" SPLIT "%d", section); }
 void net_setLook(const char* look) { sendf("553" SPLIT "%s", look); }

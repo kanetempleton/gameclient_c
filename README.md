@@ -22,10 +22,10 @@ The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 | | |
 |--|--|
 | Log in | type a username, **Tab**, a password, click **Enter**. A new username creates an account, and you design your character before you start. |
-| Move | arrow keys |
+| Move | arrow keys, or click where you want to go. Your character finds a way around walls, or gets as close as it can. |
 | Chat | type, then **Enter**. Players in the same chunk see it in the chat box and in yellow above your head. |
 | See who someone is | hover the mouse over them |
-| Talk to an NPC | click it |
+| Talk to an NPC | click it. You walk up to it first. |
 | Minimap | bottom right: your chunk and the eight around it. Click it for the world map. |
 | World map | the map icon (top right). Click a chunk, then **Travel here** |
 

@@ -59,6 +59,7 @@ void renderGameState(GameState* gs) {
     renderHUD(gs->gameHUD,gs->stateRenderer);//icons and the open tab (its drop-downs can spill over the rest)
     builder_renderOverlays();                //dialogue box, popups, editors, world map
     ui_endFrame();
+    walk_update();                           //click-to-walk: the next step
     net_pump();                              //queued art requests
 }
 
@@ -75,6 +76,7 @@ void processKeys_Game(GameState* gs, int keysym) {
             return;
     }
     if (nx != x || ny != y) {
+        walk_stop();                         //the arrow keys take over from click-to-walk
         if (builder_allowMove(nx,ny))
             sendUpdatePlayerCoordinatesRequest(nx,ny);
         return;

@@ -82,6 +82,7 @@ static void revert(void) {
 }
 
 void builder_setEditing(int on) {
+    walk_stop();
     if (!on && B.dirty)
         revert();
     B.editing = on;
@@ -310,14 +311,16 @@ void builder_renderMapLayer(void) {
     int cx = ui.mx / TILE_SIZE, cy = ui.my / TILE_SIZE;
 
     if (!B.editing) {
-        /* normal play: click an NPC to talk to it */
-        if (mouseIn && ui.pressed) {
+        /* normal play: click a tile to walk there, or an NPC to walk up and talk to it */
+        if (mouseIn && ui.pressed && cx < MAP_WIDTH && cy < MAP_HEIGHT) {
             ScreenNpc* n = npcs_atTile(worldX(cx), worldY(cy));
-            if (n) {
-                ui_eatClick();
-                npcs_click(n);
-            }
+            ui_eatClick();
+            if (n)
+                walk_toNpc(n);
+            else
+                walk_to(worldX(cx), worldY(cy));
         }
+        walk_render();
         if (mouseIn && npcs_atTile(worldX(cx), worldY(cy)))
             ui_outline((SDL_Rect){cx * TILE_SIZE, cy * TILE_SIZE, TILE_SIZE, TILE_SIZE}, UI_CYAN);
         return;
@@ -459,7 +462,7 @@ static void managerPopup(void) {
     if (ui_buttonEx(a, n->hasDialogue ? "Edit dialogue" : "Add dialogue", n->options[0], 0)) {
         if (n->hasDialogue) {
             B.awaitDialogueKey = n->key;
-            net_talkTo(n->key);        /* the reply opens the editor */
+            net_fetchDialogue(n->key); /* the reply opens the editor */
         } else {
             dialogueEditor_openForNpc(n->key, NULL);
         }

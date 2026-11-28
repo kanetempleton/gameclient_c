@@ -20,6 +20,7 @@ void net_spawnNpc(int type, int x, int y, const char* dialogue);
 void net_removeNpc(int key);
 void net_setDialogue(int key, const char* dialogue);
 void net_talkTo(int key);
+void net_fetchDialogue(int key);         /* for the dialogue editor: no need to stand next to it */
 void net_requestWorldMap(void);
 void net_travel(int section);
 void net_setLook(const char* look);
