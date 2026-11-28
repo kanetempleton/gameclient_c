@@ -9,7 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Full-window pixel art editor used for "Create Tile" and "Create NPC". */
+/* Full-window pixel art editor used for "Create Tile" and "Create NPC",
+ * and for editing an existing tile or NPC type. */
 
 enum { PT_PENCIL = 0, PT_FILL = 1, PT_ERASER = 2, PT_PICKER = 3 };
 #define UNDO_DEPTH 40
@@ -31,7 +32,16 @@ static struct {
     int painting, lastX, lastY, paintColor;
     char name[25];
     int walkable;
+    char slow[2];                 /* slowness 0-9 */
+    char dps[3];                  /* damage per second, 0-99 */
+    int swim;
+    int brush;                    /* pencil/eraser size, 1-4 */
+    int editId;                   /* -1: creating something new */
+    char origArt[ART_LEN + 1];    /* the picture as it was, to tell if it changed */
+    int haveOrig;
     char level[5];
+    char wander[2];               /* NPCs: wanders within this many tiles (0 = stays put) */
+    char cross[2];                /* NPCs: can walk on tiles up to this slowness */
     char hp[7];
     int talk, attack;
     UIDropList baseDrop;
@@ -59,13 +69,58 @@ void pixelEditor_open(int kind) {
     E.pendingBase = -1;
     strcpy(E.level, "1");
     strcpy(E.hp, "10");
+    strcpy(E.slow, "0");
+    strcpy(E.wander, "0");
+    strcpy(E.cross, "0");
+    strcpy(E.dps, "0");
+    E.brush = 1;
+    E.editId = -1;
     E.previewDirty = 1;
     ui.focus = E.name;
 }
 
+static int loadBase(int i);
+
+/* Opens an existing tile or NPC type for editing (admins, or whoever made it) */
+void pixelEditor_openEdit(int kind, int id) {
+    pixelEditor_open(kind);
+    E.editId = id;
+    if (kind == PIXEL_TILE) {
+        LibTile* t = tiles_get(id);
+        if (t == NULL) {
+            E.open = 0;
+            return;
+        }
+        snprintf(E.name, sizeof(E.name), "%s", t->name);
+        E.walkable = t->walkable;
+        snprintf(E.slow, sizeof(E.slow), "%d", t->slow);
+        snprintf(E.dps, sizeof(E.dps), "%d", t->dps);
+        E.swim = t->swim;
+        E.pendingBase = tiles_indexOf(id);
+        tiles_texture(id);                     /* fetches the art if we don't have it */
+    } else {
+        LibNpc* n = npcTypes_get(id);
+        if (n == NULL) {
+            E.open = 0;
+            return;
+        }
+        snprintf(E.name, sizeof(E.name), "%s", n->name);
+        snprintf(E.level, sizeof(E.level), "%d", n->level);
+        snprintf(E.hp, sizeof(E.hp), "%d", n->hp);
+        E.talk = n->options[0];
+        E.attack = n->options[1];
+        snprintf(E.wander, sizeof(E.wander), "%d", n->wander);
+        snprintf(E.cross, sizeof(E.cross), "%d", n->cross);
+        E.pendingBase = npcTypes_indexOf(id) + 1;
+        npcTypes_texture(id);
+    }
+    snprintf(E.status, sizeof(E.status), "Loading the picture...");
+    ui.focus = NULL;
+}
+
 static void close_(void) {
     E.open = 0;
-    if (ui.focus == E.name || ui.focus == E.level || ui.focus == E.hp)
+    if (ui.focus == E.name || ui.focus == E.level || ui.focus == E.hp || ui.focus == E.slow || ui.focus == E.dps)
         ui.focus = NULL;
 }
 
@@ -108,11 +163,19 @@ static void setPx(int x, int y, int c) {
     }
 }
 
+/* a square of the brush size around (x, y) */
+static void stamp(int x, int y, int c) {
+    int lo = -(E.brush - 1) / 2, hi = E.brush / 2;
+    for (int dy = lo; dy <= hi; dy++)
+        for (int dx = lo; dx <= hi; dx++)
+            setPx(x + dx, y + dy, c);
+}
+
 static void line(int x0, int y0, int x1, int y1, int c) {
     int dx = abs(x1 - x0), dy = -abs(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
     while (1) {
-        setPx(x0, y0, c);
+        stamp(x0, y0, c);
         if (x0 == x1 && y0 == y1)
             break;
         int e2 = 2 * err;
@@ -248,8 +311,11 @@ static void canvas(void) {
 
     int hx = (ui.mx - area.x) / CELL, hy = (ui.my - area.y) / CELL;
     int over = ui_hover(area) && ui.mx >= area.x && ui.my >= area.y;
-    if (over)
-        ui_outline((SDL_Rect){area.x + hx * CELL, area.y + hy * CELL, CELL, CELL}, UI_YELLOW);
+    if (over) {
+        int b = (E.tool == PT_PENCIL || E.tool == PT_ERASER) ? E.brush : 1;
+        int lo = -(b - 1) / 2;
+        ui_outline((SDL_Rect){area.x + (hx + lo) * CELL, area.y + (hy + lo) * CELL, CELL * b, CELL * b}, UI_YELLOW);
+    }
 
     if (!ui.down && !ui.rightDown)
         E.painting = 0;
@@ -269,7 +335,7 @@ static void canvas(void) {
             E.paintColor = erase ? 0 : E.color;
             E.lastX = hx;
             E.lastY = hy;
-            setPx(hx, hy, E.paintColor);
+            stamp(hx, hy, E.paintColor);
         }
     } else if (E.painting && (ui.down || ui.rightDown)) {
         int nx = hx < 0 ? 0 : hx >= ART_SIZE ? ART_SIZE - 1 : hx;
@@ -343,7 +409,10 @@ static void previews(int y) {
         SDL_RenderCopy(uiRenderer, E.preview, NULL, &big);
         if (E.name[0]) {
             char label[48];
-            snprintf(label, sizeof(label), "%s (lvl %s)", E.name, E.level[0] ? E.level : "1");
+            if (atoi(E.level) == 0 && E.level[0])
+                snprintf(label, sizeof(label), "%s", E.name);
+            else
+                snprintf(label, sizeof(label), "%s (lvl %s)", E.name, E.level[0] ? E.level : "1");
             int w = ui_textWidth(UI_FONT_SMALL, label);
             ui_text(UI_FONT_SMALL, SIDE_X + 48 - w / 2 + 1, y + 20, 0x000000ff, label);
             ui_text(UI_FONT_SMALL, SIDE_X + 48 - w / 2, y + 19, UI_CYAN, label);
@@ -370,15 +439,37 @@ static void submit(void) {
         snprintf(E.status, sizeof(E.status), "The canvas is empty - draw something first.");
         return;
     }
+    if (E.editId >= 0 && !E.haveOrig) {
+        snprintf(E.status, sizeof(E.status), "Wait for the picture to load.");
+        return;
+    }
+    /* editing: only send the picture if it changed (keeps built-in tiles' PNGs) */
+    const char* sendArt = E.editId >= 0 && strcmp(art, E.origArt) == 0 ? NULL : art;
     if (E.kind == PIXEL_TILE) {
-        net_createTile(E.walkable, name, art);
-    } else {
-        int lvl = atoi(E.level), hp = atoi(E.hp);
-        if (lvl < 1 || lvl > 999 || hp < 1 || hp > 100000) {
-            snprintf(E.status, sizeof(E.status), "Level must be 1-999 and hitpoints 1-100000.");
+        int slow = atoi(E.slow), dps = atoi(E.dps);
+        if (slow > 9) {
+            snprintf(E.status, sizeof(E.status), "Slowness can be 0-9.");
             return;
         }
-        net_createNpc(lvl, hp, E.talk, E.attack, name, art);
+        if (E.editId >= 0)
+            net_editTile(E.editId, E.walkable, slow, dps, E.swim, name, sendArt);
+        else
+            net_createTile(E.walkable, slow, dps, E.swim, name, art);
+    } else {
+        int lvl = atoi(E.level), hp = atoi(E.hp);
+        if (lvl < 0 || lvl > 999 || hp < 1 || hp > 100000) {
+            snprintf(E.status, sizeof(E.status), "Level must be 0-999 and hitpoints 1-100000.");
+            return;
+        }
+        int wander = atoi(E.wander), cross = atoi(E.cross);
+        if (wander > 6) {
+            snprintf(E.status, sizeof(E.status), "Wandering can be 0-6 tiles.");
+            return;
+        }
+        if (E.editId >= 0)
+            net_editNpc(E.editId, lvl, hp, E.talk, E.attack, name, sendArt, wander, cross);
+        else
+            net_createNpc(lvl, hp, E.talk, E.attack, name, art, wander, cross);
     }
     E.waiting = 1;
     snprintf(E.status, sizeof(E.status), "Sending to the server...");
@@ -389,9 +480,9 @@ void pixelEditor_onResult(int ok, const char* kind, int id, const char* msg) {
         return;
     E.waiting = 0;
     if (ok) {
-        if (E.kind == PIXEL_TILE)
+        if (E.editId < 0 && E.kind == PIXEL_TILE)
             builder_selectTile(id);
-        else
+        else if (E.editId < 0)
             builder_selectNpcType(id);
         close_();
         ui_toast(1, "%s", msg);
@@ -406,8 +497,10 @@ void pixelEditor_render(void) {
     ui_pushOverlay(win);
     ui_fill(win, 0x111111f4);
     ui_outline(win, UI_BORDER);
-    ui_text(UI_FONT_BIG, 16, 10, UI_YELLOW, E.kind == PIXEL_TILE ? "Create a Tile" : "Create an NPC");
-    ui_text(UI_FONT_SMALL, 16 + ui_textWidth(UI_FONT_BIG, E.kind == PIXEL_TILE ? "Create a Tile" : "Create an NPC") + 12, 16, UI_DIM,
+    const char* heading = E.editId >= 0 ? (E.kind == PIXEL_TILE ? "Edit Tile" : "Edit NPC")
+                                        : (E.kind == PIXEL_TILE ? "Create a Tile" : "Create an NPC");
+    ui_text(UI_FONT_BIG, 16, 10, UI_YELLOW, heading);
+    ui_text(UI_FONT_SMALL, 16 + ui_textWidth(UI_FONT_BIG, heading) + 12, 16, UI_DIM,
             "32 x 32 pixels. Left click draws, right click erases. Ctrl+Z undoes.");
 
     canvas();
@@ -443,7 +536,15 @@ void pixelEditor_render(void) {
     }
     if (ui_buttonEx((SDL_Rect){SIDE_X + 3 * (bw + 4), y, bw, 24}, "Grid", 1, E.grid))
         E.grid = !E.grid;
-    y += 34;
+    y += 30;
+    ui_text(UI_FONT_SMALL, SIDE_X, y + 6, UI_DIM, "BRUSH SIZE");
+    for (int b = 1; b <= 4; b++) {
+        char label[4];
+        snprintf(label, sizeof(label), "%d", b);
+        if (ui_buttonEx((SDL_Rect){SIDE_X + 80 + (b - 1) * 48, y, 44, 22}, label, 1, E.brush == b))
+            E.brush = b;
+    }
+    y += 32;
 
     previews(y);
     y += 16 + 96 + 12;
@@ -462,6 +563,11 @@ void pixelEditor_render(void) {
     if (E.pendingBase >= 0 && loadBase(E.pendingBase)) {
         E.pendingBase = -1;
         E.status[0] = '\0';
+        if (E.editId >= 0 && !E.haveOrig) {  /* the picture being edited has arrived */
+            toArt(E.origArt);
+            E.haveOrig = 1;
+            E.undoCount = 0;
+        }
     }
 
     /* fields under the canvas */
@@ -473,8 +579,21 @@ void pixelEditor_render(void) {
     fy += 34;
     if (E.kind == PIXEL_TILE) {
         ui_checkbox((SDL_Rect){CANVAS_X, fy, 300, 22}, "Players can walk on it", &E.walkable);
-        ui_textWrapped(UI_FONT_SMALL, CANVAS_X, fy + 26, 320, UI_DIM,
-                       E.walkable ? "Like grass, floors and paths." : "Solid: blocks players, like walls and water.");
+        fy += 28;
+        if (E.walkable) {
+            ui_text(UI_FONT_NORMAL, CANVAS_X, fy + 5, UI_TEXT, "Slowness");
+            ui_textField((SDL_Rect){CANVAS_X + 78, fy, 34, 24}, E.slow, sizeof(E.slow), UI_FILTER_DIGITS, "0");
+            ui_text(UI_FONT_SMALL, CANVAS_X + 116, fy + 7, UI_DIM, "0-9");
+            ui_text(UI_FONT_NORMAL, CANVAS_X + 160, fy + 5, UI_TEXT, "Damage/sec");
+            ui_textField((SDL_Rect){CANVAS_X + 252, fy, 40, 24}, E.dps, sizeof(E.dps), UI_FILTER_DIGITS, "0");
+            fy += 30;
+            ui_checkbox((SDL_Rect){CANVAS_X, fy, 320, 22}, "Swimming (uses up Cardio, then drowns)", &E.swim);
+            fy += 26;
+            ui_textWrapped(UI_FONT_SMALL, CANVAS_X, fy, 320, UI_DIM,
+                           "Slowness 1 = half speed, 2 = a third... e.g. Water: slowness 1 + swimming. Lava: 5 damage/sec.");
+        } else {
+            ui_textWrapped(UI_FONT_SMALL, CANVAS_X, fy, 320, UI_DIM, "Solid: blocks players, like walls.");
+        }
     } else {
         ui_text(UI_FONT_NORMAL, CANVAS_X, fy + 5, UI_TEXT, "Level");
         ui_textField((SDL_Rect){CANVAS_X + 70, fy, 60, 24}, E.level, 4, UI_FILTER_DIGITS, "1");
@@ -483,6 +602,16 @@ void pixelEditor_render(void) {
         fy += 30;
         ui_checkbox((SDL_Rect){CANVAS_X, fy, 150, 22}, "Can talk", &E.talk);
         ui_checkbox((SDL_Rect){CANVAS_X + 150, fy, 170, 22}, "Can be attacked", &E.attack);
+        fy += 28;
+        ui_text(UI_FONT_NORMAL, CANVAS_X, fy + 5, UI_TEXT, "Wanders");
+        ui_textField((SDL_Rect){CANVAS_X + 70, fy, 34, 24}, E.wander, sizeof(E.wander), UI_FILTER_DIGITS, "0");
+        ui_text(UI_FONT_SMALL, CANVAS_X + 108, fy + 7, UI_DIM, "tiles");
+        ui_text(UI_FONT_NORMAL, CANVAS_X + 150, fy + 5, UI_TEXT, "Walks through");
+        ui_textField((SDL_Rect){CANVAS_X + 252, fy, 34, 24}, E.cross, sizeof(E.cross), UI_FILTER_DIGITS, "0");
+        fy += 28;
+        ui_textWrapped(UI_FONT_SMALL, CANVAS_X, fy, 324, UI_DIM,
+                       "Wanders 0 = stays put. Walks through: the slowest tiles it can cross (1 = slowness-1 tiles like water; "
+                       "walls never). Level 0 hides its level.");
     }
 
     /* footer */
@@ -491,7 +620,8 @@ void pixelEditor_render(void) {
     if (ui_button((SDL_Rect){SIDE_X, 538, 100, 28}, "Cancel") || ui.keyEscape)
         close_();
     if (ui_buttonEx((SDL_Rect){SIDE_X + SIDE_W - 160, 538, 160, 28},
-                    E.waiting ? "Creating..." : E.kind == PIXEL_TILE ? "Create Tile" : "Create NPC", !E.waiting, 1))
+                    E.waiting ? "Saving..." : E.editId >= 0 ? "Save Changes" : E.kind == PIXEL_TILE ? "Create Tile" : "Create NPC",
+                    !E.waiting, 1))
         submit();
     ui_eatClick();                     /* nothing behind the editor gets clicks */
     ui_popOverlay();

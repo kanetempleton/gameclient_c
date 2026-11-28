@@ -15,6 +15,7 @@
 
 typedef struct {
     int used, id, x, y;
+    int hp, maxHp;
     char name[13];
     char look[LOOK_LEN + 1];
     char chat[204];
@@ -25,9 +26,21 @@ static Shown others[MAX_OTHERS];
 static char myLook[LOOK_LEN + 1] = DEFAULT_LOOK;
 static char myChat[204];
 static Uint32 myChatAt;
+static int myHp = 10, myMaxHp = 10;
+static Uint32 diedAt;
+
+#define SPLAT_MS 1100
+#define MAX_SPLATS 16
+static struct {
+    int id;                              /* player id (yours included) */
+    int amount;
+    Uint32 at;
+} splats[MAX_SPLATS];
 
 void players_clear(void) {
     memset(others, 0, sizeof(others));
+    memset(splats, 0, sizeof(splats));
+    diedAt = 0;
 }
 
 static Shown* byId(int id) {
@@ -61,6 +74,45 @@ void players_onHere(char** w, int n) {
     s->y = atoi(w[3]);
     snprintf(s->name, sizeof(s->name), "%s", w[4]);
     snprintf(s->look, sizeof(s->look), "%s", w[5]);
+    s->hp = n > 7 ? atoi(w[6]) : 10;
+    s->maxHp = n > 7 ? atoi(w[7]) : 10;
+}
+
+void players_setMyHealth(int hp, int maxHp) {
+    myHp = hp;
+    myMaxHp = maxHp;
+}
+
+/* 575 id ; damage ; hp ; maxhp  (damage 0 = just healed) */
+void players_onHit(char** w, int n) {
+    if (n < 5)
+        return;
+    int id = atoi(w[1]), dmg = atoi(w[2]), hp = atoi(w[3]), max = atoi(w[4]);
+    if (id == *(yourPlayer->playerId)) {
+        myHp = hp;
+        myMaxHp = max;
+    } else {
+        Shown* s = byId(id);
+        if (s) {
+            s->hp = hp;
+            s->maxHp = max;
+        }
+    }
+    if (dmg <= 0)
+        return;
+    int slot = 0;                        /* reuse the oldest */
+    for (int i = 1; i < MAX_SPLATS; i++) {
+        if (splats[i].at < splats[slot].at)
+            slot = i;
+    }
+    splats[slot].id = id;
+    splats[slot].amount = dmg;
+    splats[slot].at = SDL_GetTicks() | 1;
+}
+
+void players_onDied(void) {
+    diedAt = SDL_GetTicks() | 1;
+    walk_stop();
 }
 
 void players_onGone(int id) {
@@ -176,6 +228,49 @@ static int label(SDL_Rect tile, const char* text, Uint32 color, int lift) {
     return n * lh;
 }
 
+/* RuneScape-style: green for health left, red for health lost */
+static void healthBar(SDL_Rect tile, int hp, int maxHp) {
+    if (maxHp <= 0)
+        return;
+    SDL_Rect bar = {tile.x + 3, tile.y - 6, TILE_SIZE - 6, 4};
+    if (bar.y < 0)
+        bar.y = 0;
+    int green = hp <= 0 ? 0 : hp >= maxHp ? bar.w : bar.w * hp / maxHp;
+    if (hp > 0 && green == 0)
+        green = 1;
+    ui_fill(bar, 0xd01010ff);
+    ui_fill((SDL_Rect){bar.x, bar.y, green, bar.h}, 0x10c010ff);
+    ui_outline((SDL_Rect){bar.x - 1, bar.y - 1, bar.w + 2, bar.h + 2}, 0x000000a0);
+}
+
+static void splat(SDL_Rect tile, int amount, int nth) {
+    char num[8];
+    snprintf(num, sizeof(num), "%d", amount);
+    int cx = tile.x + TILE_SIZE / 2 + (nth % 2 ? 9 : 0), cy = tile.y + 13 + (nth / 2) * 6;
+    /* a red blob with a dark rim */
+    static const int rows[16] = {5, 8, 9, 10, 11, 11, 11, 11, 11, 11, 11, 11, 10, 9, 8, 5};
+    for (int r = 0; r < 16; r++) {
+        int half = rows[r];
+        ui_fill((SDL_Rect){cx - half - 1, cy - 8 + r, 2 * half + 2, 1}, 0x3a0000ff);
+    }
+    for (int r = 1; r < 15; r++) {
+        int half = rows[r] - 1;
+        ui_fill((SDL_Rect){cx - half - 1, cy - 8 + r, 2 * half + 2, 1}, 0xc8101aff);
+    }
+    int w = ui_textWidth(UI_FONT_NORMAL, num), h = ui_fontHeight(UI_FONT_NORMAL);
+    ui_text(UI_FONT_NORMAL, cx - w / 2 + 1, cy - h / 2 + 1, 0x000000ff, num);
+    ui_text(UI_FONT_NORMAL, cx - w / 2, cy - h / 2, 0xffffffff, num);
+}
+
+static void splatsFor(int id, SDL_Rect tile) {
+    Uint32 now = SDL_GetTicks();
+    int nth = 0;
+    for (int i = 0; i < MAX_SPLATS; i++) {
+        if (splats[i].at && splats[i].id == id && now - splats[i].at < SPLAT_MS)
+            splat(tile, splats[i].amount, nth++);
+    }
+}
+
 static int chatVisible(const char* chat, Uint32 at) {
     return chat[0] && SDL_GetTicks() - at < CHAT_MS + 60 * (Uint32)strlen(chat);
 }
@@ -192,10 +287,24 @@ void players_renderLabels(void) {
         if (!s->used || !sameChunk(s->x, s->y))
             continue;
         SDL_Rect r = tileRect(s->x, s->y);
-        int used = chatVisible(s->chat, s->chatAt) ? label(r, s->chat, UI_YELLOW, 0) : 0;
+        healthBar(r, s->hp, s->maxHp);
+        splatsFor(s->id, r);
+        int used = chatVisible(s->chat, s->chatAt) ? label(r, s->chat, UI_YELLOW, 6) : 0;
         if (s->x % MAP_WIDTH == hoverX && s->y % MAP_HEIGHT == hoverY)
-            label(r, s->name, UI_TEXT, used);
+            label(r, s->name, UI_TEXT, 6 + used);
     }
-    if (chatVisible(myChat, myChatAt) && *(yourPlayer->absX) >= 0)
-        label(tileRect(*(yourPlayer->absX), *(yourPlayer->absY)), myChat, UI_YELLOW, 0);
+    if (*(yourPlayer->absX) >= 0) {
+        SDL_Rect me = tileRect(*(yourPlayer->absX), *(yourPlayer->absY));
+        healthBar(me, myHp, myMaxHp);
+        splatsFor(*(yourPlayer->playerId), me);
+        if (chatVisible(myChat, myChatAt))
+            label(me, myChat, UI_YELLOW, 6);
+    }
+    if (diedAt && SDL_GetTicks() - diedAt < 3000) {
+        SDL_Rect view = {0, VIEW_H / 2 - 30, VIEW_W, 60};
+        ui_fill(view, 0x000000a0);
+        int w = ui_textWidth(UI_FONT_BIG, "You died.");
+        ui_text(UI_FONT_BIG, VIEW_W / 2 - w / 2 + 2, VIEW_H / 2 - 10 + 2, 0x000000ff, "You died.");
+        ui_text(UI_FONT_BIG, VIEW_W / 2 - w / 2, VIEW_H / 2 - 10, 0xff3030ff, "You died.");
+    }
 }

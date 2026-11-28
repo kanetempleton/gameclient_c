@@ -77,8 +77,10 @@ void processKeys_Game(GameState* gs, int keysym) {
     }
     if (nx != x || ny != y) {
         walk_stop();                         //the arrow keys take over from click-to-walk
-        if (builder_allowMove(nx,ny))
+        if (builder_allowMove(nx,ny) && walk_stepReady()) { //held keys repeat at walking speed
             sendUpdatePlayerCoordinatesRequest(nx,ny);
+            walk_noteStep();
+        }
         return;
     }
     processKeys_infoBox(gameInfoBox,keysym); //chat: Enter sends, Backspace deletes

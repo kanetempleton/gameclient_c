@@ -12,8 +12,9 @@
  * sent to the server, and the next one goes once the server has moved you. */
 
 #define CT (MAP_WIDTH * MAP_HEIGHT)
-#define STEP_MS 150                      /* time between steps */
 #define STUCK_MS 1500                    /* no answer for a step: give up */
+
+static Uint32 lastStepAt;                /* arrow keys and click-to-walk share the speed limit */
 
 static struct {
     int active;
@@ -24,6 +25,7 @@ static struct {
     int waiting;                         /* a step was sent, not answered yet */
     Uint32 sentAt;
     int destX, destY;                    /* world coords of the end of the path */
+    int npcX, npcY;                      /* where that NPC was when we set off */
 } W = {.npcKey = -1};
 
 static int mySection(void) {
@@ -33,13 +35,38 @@ static int mySection(void) {
 static int baseX(void) { return (*(yourPlayer->absX) / MAP_WIDTH) * MAP_WIDTH; }
 static int baseY(void) { return (*(yourPlayer->absY) / MAP_HEIGHT) * MAP_HEIGHT; }
 
-static int walkableCell(int cell) {
+static int tileAt(int cell) {
     char* m = mainGUI->gameState->gameMap->mapstring;
     if (m == NULL || cell < 0 || cell >= CT)
-        return 0;
+        return -1;
     char code[4] = {m[3 * cell], m[3 * cell + 1], m[3 * cell + 2], '\0'};
-    return tiles_walkable((int)strtol(code, NULL, 36));
+    return (int)strtol(code, NULL, 36);
 }
+
+static int walkableCell(int cell) {
+    int t = tileAt(cell);
+    return t >= 0 && tiles_walkable(t);
+}
+
+/* how much a path dislikes stepping onto a cell: slow tiles cost more,
+ * water and anything that hurts a lot more (walked through only if needed) */
+static int cellCost(int cell) {
+    LibTile* t = tiles_get(tileAt(cell));
+    if (t == NULL)
+        return 1;
+    return 1 + t->slow * 2 + (t->swim ? 6 : 0) + t->dps * 12;
+}
+
+/* the walking speed limit: the tile you're standing on decides how soon
+ * you can step off it (water is slow) */
+int walk_stepReady(void) {
+    char* m = mainGUI->gameState->gameMap->mapstring;
+    int here = (*(yourPlayer->absY) % MAP_HEIGHT) * MAP_WIDTH + *(yourPlayer->absX) % MAP_WIDTH;
+    int ms = m ? tiles_stepMs(tileAt(here)) : 145;
+    return SDL_GetTicks() - lastStepAt >= (Uint32)ms;
+}
+
+void walk_noteStep(void) { lastStepAt = SDL_GetTicks(); }
 
 void walk_stop(void) {
     W.active = 0;
@@ -54,24 +81,33 @@ int walk_isActive(void) { return W.active; }
  * closest to (tx, ty) instead. Returns 1 if there's somewhere to walk. */
 static int plan(int (*goal)(int cell, int tx, int ty), int tx, int ty) {
     int start = (*(yourPlayer->absY) % MAP_HEIGHT) * MAP_WIDTH + *(yourPlayer->absX) % MAP_WIDTH;
-    int prev[CT], dist[CT], queue[CT], head = 0, tail = 0;
+    int prev[CT], dist[CT], done[CT];
     for (int i = 0; i < CT; i++)
-        prev[i] = -2, dist[i] = -1;
+        prev[i] = -2, dist[i] = -1, done[i] = 0;
     prev[start] = -1;
     dist[start] = 0;
-    queue[tail++] = start;
     int found = -1;
-    int best = start, bestD2 = 1 << 30;
-    while (head < tail) {
-        int c = queue[head++];
+    int best = start, bestD2 = 1 << 30, bestCost = 0;
+    /* Dijkstra (the map is only 168 cells): cheapest path, avoiding water
+     * and damage when there's another way */
+    while (1) {
+        int c = -1;
+        for (int i = 0; i < CT; i++) {
+            if (!done[i] && dist[i] >= 0 && (c < 0 || dist[i] < dist[c]))
+                c = i;
+        }
+        if (c < 0)
+            break;
+        done[c] = 1;
         int cx = c % MAP_WIDTH, cy = c / MAP_WIDTH;
         if (goal(c, tx, ty)) {
             found = c;
             break;
         }
         int d2 = (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty);
-        if (d2 < bestD2) {                 /* first found = fewest steps among equally close */
+        if (d2 < bestD2 || (d2 == bestD2 && dist[c] < bestCost)) {
             bestD2 = d2;
+            bestCost = dist[c];
             best = c;
         }
         static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
@@ -80,11 +116,13 @@ static int plan(int (*goal)(int cell, int tx, int ty), int tx, int ty) {
             if (nx < 0 || ny < 0 || nx >= MAP_WIDTH || ny >= MAP_HEIGHT)
                 continue;
             int nc = ny * MAP_WIDTH + nx;
-            if (dist[nc] >= 0 || !walkableCell(nc))
+            if (done[nc] || !walkableCell(nc))
                 continue;
-            dist[nc] = dist[c] + 1;
-            prev[nc] = c;
-            queue[tail++] = nc;
+            int nd = dist[c] + cellCost(nc);
+            if (dist[nc] < 0 || nd < dist[nc]) {
+                dist[nc] = nd;
+                prev[nc] = c;
+            }
         }
     }
     int end = found >= 0 ? found : best;
@@ -138,10 +176,33 @@ void walk_toNpc(ScreenNpc* n) {
         return;
     }
     dialogueBox_close();
-    if (plan(nextTo, n->x % MAP_WIDTH, n->y % MAP_HEIGHT))
+    if (plan(nextTo, n->x % MAP_WIDTH, n->y % MAP_HEIGHT)) {
         W.npcKey = n->key;
-    else
+        W.npcX = n->x;
+        W.npcY = n->y;
+    } else {
         ui_toast(0, "You can't reach %s from here.", n->name);
+    }
+}
+
+/* the NPC walked off while we were heading to it: head to where it is now */
+static void chaseNpc(void) {
+    ScreenNpc* n = npcs_get(W.npcKey);
+    if (n == NULL || (n->x == W.npcX && n->y == W.npcY) || W.waiting)
+        return;
+    int key = W.npcKey;
+    if (closeEnough(n)) {
+        walk_stop();
+        npcs_click(n);
+        return;
+    }
+    if (plan(nextTo, n->x % MAP_WIDTH, n->y % MAP_HEIGHT)) {
+        W.npcKey = key;
+        W.npcX = n->x;
+        W.npcY = n->y;
+    } else {
+        walk_stop();
+    }
 }
 
 static void arrived(void) {
@@ -154,6 +215,8 @@ static void arrived(void) {
         return;
     if (closeEnough(n))
         npcs_click(n);
+    else if (n->x != W.npcX || n->y != W.npcY)
+        walk_toNpc(n);                     /* it moved: go after it */
     else
         ui_toast(0, "You can't reach %s from here.", n->name);
 }
@@ -166,6 +229,10 @@ void walk_update(void) {
         walk_stop();
         return;
     }
+    if (W.npcKey >= 0)
+        chaseNpc();
+    if (!W.active)
+        return;
     int here = (*(yourPlayer->absY) % MAP_HEIGHT) * MAP_WIDTH + *(yourPlayer->absX) % MAP_WIDTH;
     Uint32 now = SDL_GetTicks();
     if (W.waiting) {
@@ -183,7 +250,7 @@ void walk_update(void) {
             return;
         }
     }
-    if (now - W.sentAt < STEP_MS)
+    if (!walk_stepReady())
         return;
     int to = W.path[W.next];
     int dx = abs(to % MAP_WIDTH - here % MAP_WIDTH), dy = abs(to / MAP_WIDTH - here / MAP_WIDTH);
@@ -192,6 +259,7 @@ void walk_update(void) {
         return;
     }
     sendUpdatePlayerCoordinatesRequest(baseX() + to % MAP_WIDTH, baseY() + to / MAP_WIDTH);
+    walk_noteStep();
     W.waiting = 1;
     W.sentAt = now;
 }

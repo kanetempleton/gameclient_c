@@ -40,7 +40,7 @@ typedef struct {
 static struct {
     int attackStyle;                       /* 0 punch, 1 kick (no combat yet) */
     int inv[INV_SLOTS][2];
-    int level, hp, maxHp, power, maxPower;
+    int level, hp, maxHp, power, maxPower, cardio, maxCardio;
     char account[13];
     long created;
     int questView;
@@ -72,6 +72,7 @@ void tabs_reset(void) {
     T.level = 1;
     T.hp = T.maxHp = 10;
     T.power = T.maxPower = 1;
+    T.cardio = T.maxCardio = 10;
 }
 
 static void title(SDL_Rect r, const char* text) {
@@ -223,6 +224,11 @@ void tabs_onStats(char** w, int n) {
     T.maxHp = atoi(w[3]);
     T.power = atoi(w[4]);
     T.maxPower = atoi(w[5]);
+    if (n > 7) {
+        T.cardio = atoi(w[6]);
+        T.maxCardio = atoi(w[7]);
+    }
+    players_setMyHealth(T.hp, T.maxHp);
 }
 
 static void statRow(SDL_Rect r, int y, const char* text, int value, int max, Uint32 color) {
@@ -247,6 +253,11 @@ static void statsTab(SDL_Rect r) {
     statRow(r, r.y + 74, buf, T.hp, T.maxHp, 0x2fbf2fff);
     snprintf(buf, sizeof(buf), "Power: %d/%d", T.power, T.maxPower);
     statRow(r, r.y + 126, buf, T.power, T.maxPower, 0x3f7fffff);
+    snprintf(buf, sizeof(buf), "Cardio: %d/%d", T.cardio, T.maxCardio);
+    statRow(r, r.y + 178, buf, T.cardio, T.maxCardio, 0x30c0e0ff);
+    ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 230, r.w - 20, T_DIM,
+                   "Cardio is your breath. It runs down while you swim; when it hits 0 you start to drown. "
+                   "Health comes back slowly when you're safe.");
 }
 
 /* ---------------- quests ---------------- */

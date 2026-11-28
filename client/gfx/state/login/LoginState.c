@@ -146,10 +146,70 @@ void renderLoginState(LoginState* state, TTF_Font* font, SDL_Color color, int te
 
     SDL_RenderCopy(state->stateRenderer, state->usernameTexture, NULL, &usernameRect);
     SDL_RenderCopy(state->stateRenderer, state->passwordTexture, NULL, &passwordRect);
+
+    //a blinking cursor shows which field you're typing in
+    if (*(state->substate) == 0 && (SDL_GetTicks() / 500) % 2 == 0) {
+        int field = *(state->activeField);
+        SDL_Rect caret = {field == 0 ? 192 + *(state->userWidth) : 192 + *(state->passWidth),
+                          field == 0 ? 252 : 327, 2, 18};
+        SDL_SetRenderDrawColor(state->stateRenderer, 255, 230, 0, 255);
+        SDL_RenderFillRect(state->stateRenderer, &caret);
+    }
+
+    //how to log in, under the box (drawn once, then reused)
+    static SDL_Texture* help[4];
+    static int helpW[4], helpH[4];
+    static const char* helpText[4] = {
+        "Type your username, then press Tab or Enter.",
+        "Type your password, then press Enter to log in.",
+        "New here? A new username makes a new account.",
+        "Passwords are stored hashed - nobody can read them.",
+    };
+    if (help[0] == NULL) {
+        SDL_Color Light = {230,230,230};
+        for (int i = 0; i < 4; i++) {
+            SDL_Surface* hs = TTF_RenderText_Blended(font, helpText[i], Light);
+            if (hs == NULL)
+                continue;
+            help[i] = SDL_CreateTextureFromSurface(state->stateRenderer, hs);
+            helpW[i] = hs->w;
+            helpH[i] = hs->h;
+            SDL_FreeSurface(hs);
+        }
+    }
+    SDL_Rect panel = {104, 446, 446, 4 * 22 + 14};
+    SDL_SetRenderDrawBlendMode(state->stateRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(state->stateRenderer, 0, 0, 0, 170);
+    SDL_RenderFillRect(state->stateRenderer, &panel);
+    for (int i = 0; i < 4; i++) {
+        if (help[i] == NULL)
+            continue;
+        SDL_Rect r = {panel.x + (panel.w - helpW[i]) / 2, panel.y + 8 + i * 22, helpW[i], helpH[i]};
+        SDL_RenderCopy(state->stateRenderer, help[i], NULL, &r);
+    }
     //TTF_CloseFont(Arial);
 }
 
+static void submitLogin(LoginState* state) {
+    if ((strlen(state->usernameText->build)>0) && (strlen(state->passwordText->build)>0)) {
+        sendLoginRequest(yourPlayer,state->usernameText->build,state->passwordText->build);
+        enterLoginSubstate(state,1);
+    }
+}
+
 int processKeys_Login(LoginState* state, int keysym) {
+    if (keysym == SDLK_RETURN || keysym == SDLK_KP_ENTER) {
+        //Enter: log in once both are filled in, otherwise go to the empty field
+        if (*(state->substate) != 0)
+            return 0;
+        int haveUser = strlen(state->usernameText->build) > 0;
+        int havePass = strlen(state->passwordText->build) > 0;
+        if (haveUser && havePass)
+            submitLogin(state);
+        else
+            *(state->activeField) = haveUser ? 1 : 0;
+        return 1;
+    }
     if (*(state->activeField)==0) {
         if (addKey(state->usernameText,keysym) == 2) {
             *(state->activeField)=1;
@@ -187,6 +247,11 @@ void enterLoginSubstate(LoginState* state, int go2) {
 }
 
 void processClicks_Login(LoginState* state, int clickX, int clickY) {
+    //clicking a field's line types into it
+    if (clickX >= 110 && clickX <= 540) {
+        if (clickY >= 240 && clickY <= 285) *(state->activeField) = 0;
+        else if (clickY >= 312 && clickY <= 357) *(state->activeField) = 1;
+    }
     for (int i=0; i<NUM_LOGIN_BUTTONS; i++) {
         int lowx = *(state->buttons[i]->absX);
         int highx = lowx+*(state->buttons[i])->width;
@@ -198,10 +263,7 @@ void processClicks_Login(LoginState* state, int clickX, int clickY) {
                 return;
             switch (i) {
                 case 0: // click "enter" button
-                    if ((strlen(state->usernameText->build)>0) && (strlen(state->passwordText->build)>0)) {
-                        sendLoginRequest(yourPlayer,state->usernameText->build,state->passwordText->build);
-                        enterLoginSubstate(state,1);
-                    }
+                    submitLogin(state);
                     break;
                 case 1: //click "exit" button
 #ifdef __EMSCRIPTEN__

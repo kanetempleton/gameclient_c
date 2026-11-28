@@ -21,7 +21,7 @@ The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 
 | | |
 |--|--|
-| Log in | type a username, **Tab**, a password, click **Enter**. A new username creates an account, and you design your character before you start. |
+| Log in | type a username, press **Tab** or **Enter**, type a password, press **Enter**. A new username creates an account, and you design your character before you start. |
 | Move | arrow keys, or click where you want to go. Your character finds a way around walls, or gets as close as it can. |
 | Chat | type, then **Enter**. Players in the same chunk see it in the chat box and in yellow above your head. |
 | See who someone is | hover the mouse over them |
@@ -38,7 +38,7 @@ The icons at the top right open these tabs:
 | Sword | **Combat Options:** pick Punch or Kick (combat isn't in the game yet) |
 | Sack | **Inventory:** 40 slots. Everyone starts with $25. |
 | Helmet | **Equipment:** head, torso, legs, feet, hands, weapon and shield slots |
-| Graph | **Stats:** level, health and power |
+| Graph | **Stats:** level, health, power and Cardio (your breath while swimming) |
 | Book | **Quest Book** |
 | Map | the world map |
 | Chat bubble | **Messages:** private messages. Click **Message player** and type a name, or click a conversation. Unread messages show as a red badge. |
@@ -49,11 +49,11 @@ The icons at the top right open these tabs:
 
 ### Building
 
-Open the wrench tab (top right) and click **Open Map Editor**.
+Open the wrench tab (top right) and click **Open Map Editor** or **Open NPC Editor**.
 
-- **Painting tiles**
+- **Map Editor**
   - Pick a tile from the drop-down list. You can type to search it.
-  - Then paint: click or drag to **Paint**, **Fill** an area, or **Pick** a tile from the map.
+  - Then paint: click or drag to **Paint** (1×1, 2×2 or 3×3 brush), **Fill** an area, or **Pick** a tile from the map.
   - **Save** sends the chunk to the server. **Revert** throws your changes away.
 - **Who can build where.** The banner at the top of the map tells you whether you can edit the chunk you're in:
   - **Blank:** anyone can build here.
@@ -62,14 +62,26 @@ Open the wrench tab (top right) and click **Open Map Editor**.
   - **Locked:** built by someone else.
 - **Create Tile** opens the pixel art editor:
   - 32×32 pixels and a 64-colour palette
-  - pencil, fill, eraser and colour picker tools
+  - pencil, fill, eraser and colour picker tools, brush sizes 1–4
   - undo (Ctrl+Z), flip, and a tiled preview
   - "start from an existing tile", which copies one in to edit
-  - You give the tile a name and choose whether players can walk on it.
-- **NPCs >** switches the panel to NPCs:
-  - **Create NPC** draws a character and sets its level, hitpoints and options.
-  - **Spawn NPC** places it with a click, then offers the dialogue editor.
-  - Click an NPC you placed to edit what it says or remove it.
+  - Tile settings:
+    - **Walkable** or solid.
+    - **Slowness** 0–9: slowness 1 walks at half speed, 2 at a third, and so on.
+    - **Damage/sec** while standing on it, e.g. lava.
+    - **Swimming:** uses up your Cardio; once it runs out you take 1 damage a second.
+- **Edit Tile** changes a tile's picture, name or settings. Admins can edit any tile; players can edit the ones they made.
+- **NPC Editor**
+  - Pick an NPC from the list, then click the map to place it. Talking NPCs offer the dialogue editor.
+  - **Create NPC** / **Edit NPC** set its picture, name, level (0 hides it), hitpoints, options, and movement:
+    - **Wanders N:** walks around within N tiles of where it was placed (0 stays put).
+    - **Walks through N:** can cross tiles up to slowness N, e.g. 1 lets a seagull cross slowness-1 water. Solid tiles never.
+  - **Remove NPCs:** click an NPC to remove it. Admins can remove any NPC, players the ones they placed.
+  - Click an NPC you placed to edit what it says.
+
+### Health
+
+Your health bar is above your head: green for health left, red for health lost. Damage shows as a red hitsplat. Health comes back slowly when you're safe. At 0 you see "You died." and return to the spawn point with full health.
 
 ## Building the client
 

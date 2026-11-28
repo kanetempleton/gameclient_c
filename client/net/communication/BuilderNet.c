@@ -71,11 +71,20 @@ void net_pump(void) {
 
 void net_resetQueues(void) { tileQ = npcQ = 0; }
 void net_saveChunk(int section, const char* data) { sendf("541" SPLIT "%d" SPLIT "%s", section, data); }
-void net_createTile(int walkable, const char* name, const char* art) {
-    sendf("542" SPLIT "%d" SPLIT "%s" SPLIT "%s", walkable ? 1 : 0, name, art);
+void net_createTile(int walk, int slow, int dps, int swim, const char* name, const char* art) {
+    sendf("542" SPLIT "%d,%d,%d,%d" SPLIT "%s" SPLIT "%s", walk ? 1 : 0, slow, dps, swim ? 1 : 0, name, art);
 }
-void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art) {
-    sendf("544" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s", level, hp, talk ? 1 : 0, attack ? 1 : 0, name, art);
+void net_editTile(int id, int walk, int slow, int dps, int swim, const char* name, const char* art) {
+    sendf("559" SPLIT "%d" SPLIT "%d,%d,%d,%d" SPLIT "%s" SPLIT "%s", id, walk ? 1 : 0, slow, dps, swim ? 1 : 0,
+          name, art ? art : "-");
+}
+void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross) {
+    sendf("540" SPLIT "%d" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%d,%d", id, level, hp,
+          talk ? 1 : 0, attack ? 1 : 0, name, art ? art : "-", wander, cross);
+}
+void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross) {
+    sendf("544" SPLIT "%d" SPLIT "%d" SPLIT "%d%d" SPLIT "%s" SPLIT "%s" SPLIT "%d,%d", level, hp, talk ? 1 : 0, attack ? 1 : 0,
+          name, art, wander, cross);
 }
 void net_spawnNpc(int type, int x, int y, const char* d) {
     sendf("546" SPLIT "%d" SPLIT "%d" SPLIT "%d" SPLIT "%s", type, x, y, (d && *d) ? d : "-");
@@ -94,11 +103,11 @@ void net_openConvo(const char* other) { sendf("557" SPLIT "%s", other); }
 void net_changePassword(const char* o, const char* n) { sendf("558" SPLIT "%s" SPLIT "%s", o, n); }
 
 int builderNet_handle(char* msg) {
-    if (strlen(msg) < 4 || msg[3] != ';')
+    if (strlen(msg) < 3 || (msg[3] != ';' && msg[3] != '\0'))
         return 0;
     char code[4] = {msg[0], msg[1], msg[2], '\0'};
     int c = atoi(code);
-    if (!((c >= 530 && c <= 537) || (c >= 560 && c <= 574)))
+    if (!((c >= 530 && c <= 537) || (c >= 560 && c <= 576)))
         return 0;
     char* w[16];
     int n = splitExact(msg, SPLIT, w, 16);
@@ -136,6 +145,8 @@ int builderNet_handle(char* msg) {
         case 572: tabs_onPmHistory(w, n); break;
         case 573: tabs_onPmNew(w, n); break;
         case 574: tabs_onAccount(w, n); break;
+        case 575: players_onHit(w, n); break;
+        case 576: players_onDied(); break;
     }
     return 1;
 }

@@ -38,6 +38,8 @@ static struct {
     int awaitDialogueKey;
     int saving;
     int confirmExit;
+    int brush;                         /* map paint size: 1, 2 or 3 tiles */
+    int deleting;                      /* NPC editor: clicking an NPC removes it */
 } B;
 
 void builder_init(void) {
@@ -47,6 +49,7 @@ void builder_init(void) {
     done = 1;
     memset(&B, 0, sizeof(B));
     B.tile = 10;                       /* grass */
+    B.brush = 1;
     B.npcType = -1;
     B.managerKey = -1;
     B.awaitDialogueKey = -1;
@@ -56,6 +59,7 @@ void builder_reset(void) {
     int tile = B.tile, npc = B.npcType;
     memset(&B, 0, sizeof(B));
     B.tile = tile ? tile : 10;
+    B.brush = 1;
     B.npcType = npc;
     B.managerKey = -1;
     B.awaitDialogueKey = -1;
@@ -87,6 +91,7 @@ void builder_setEditing(int on) {
         revert();
     B.editing = on;
     B.placing = 0;
+    B.deleting = 0;
     B.promptOpen = 0;
     B.managerKey = -1;
     B.confirmExit = 0;
@@ -96,6 +101,15 @@ void builder_setEditing(int on) {
     if (on && !B.canEdit && B.haveStatus)
         ui_toast(0, B.builtBy[0] && strcmp(B.builtBy, "-") ? "This chunk was built by %s. Only admins can edit it - find a blank chunk to build on!"
                                                            : "This chunk is part of the original world. Find a blank chunk to build on!", B.builtBy);
+}
+
+void builder_openEditor(int npcs) {
+    B.mode = npcs ? MODE_NPCS : MODE_TILES;
+    builder_setEditing(1);
+}
+
+static int mayEditThing(const char* creator) {
+    return B.isAdmin || (creator[0] && strcmp(creator, "-") != 0 && strcmp(creator, yourPlayer->playerName) == 0);
 }
 
 void builder_selectTile(int id) {
@@ -214,12 +228,20 @@ static void setCell(int cx, int cy, int id) {
     B.dirty = strncmp(m, B.base, MAP_CHARS) != 0;
 }
 
+/* the brush: a square of B.brush tiles around (cx, cy) */
+static void brushAt(int cx, int cy) {
+    int lo = -(B.brush - 1) / 2, hi = B.brush / 2;
+    for (int dy = lo; dy <= hi; dy++)
+        for (int dx = lo; dx <= hi; dx++)
+            setCell(cx + dx, cy + dy, B.tile);
+}
+
 static void paintLine(int x0, int y0, int x1, int y1) {
     int dx = abs(x1 - x0), dy = -abs(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
     while (1) {
-        setCell(x0, y0, B.tile);
+        brushAt(x0, y0);
         if (x0 == x1 && y0 == y1)
             break;
         int e2 = 2 * err;
@@ -339,13 +361,21 @@ void builder_renderMapLayer(void) {
         if (!ui.down || !B.canEdit)
             B.stroke = 0;
         if (mouseIn && B.canEdit) {
+            SDL_Rect area = cell;
             if (B.tool == TOOL_PAINT) {
+                int lo = -(B.brush - 1) / 2;
+                area = (SDL_Rect){(cx + lo) * TILE_SIZE, (cy + lo) * TILE_SIZE, B.brush * TILE_SIZE, B.brush * TILE_SIZE};
                 SDL_Texture* t = tiles_texture(B.tile);
                 SDL_SetTextureAlphaMod(t, 170);
-                SDL_RenderCopy(uiRenderer, t, NULL, &cell);
+                for (int dy = 0; dy < B.brush; dy++)
+                    for (int dx = 0; dx < B.brush; dx++) {
+                        SDL_Rect c = {area.x + dx * TILE_SIZE, area.y + dy * TILE_SIZE, TILE_SIZE, TILE_SIZE};
+                        if (c.x >= 0 && c.y >= 0 && c.x < VIEW_W && c.y < VIEW_H)
+                            SDL_RenderCopy(uiRenderer, t, NULL, &c);
+                    }
                 SDL_SetTextureAlphaMod(t, 255);
             }
-            ui_outline(cell, B.tool == TOOL_PICK ? UI_CYAN : UI_YELLOW);
+            ui_outline(area, B.tool == TOOL_PICK ? UI_CYAN : UI_YELLOW);
             if (ui.pressed) {
                 ui_eatClick();
                 if (B.tool == TOOL_PAINT) {
@@ -396,6 +426,19 @@ void builder_renderMapLayer(void) {
                 ui_eatClick();
                 spawnAt(cx, cy);
             }
+        } else if (mouseIn && hoverNpc && B.deleting) {
+            ui_outline(cell, hoverNpc->canManage ? UI_RED : 0x777777ff);
+            if (hoverNpc->canManage) {
+                ui_line(cell.x + 4, cell.y + 4, cell.x + 27, cell.y + 27, UI_RED);
+                ui_line(cell.x + 27, cell.y + 4, cell.x + 4, cell.y + 27, UI_RED);
+            }
+            if (ui.pressed) {
+                ui_eatClick();
+                if (hoverNpc->canManage)
+                    net_removeNpc(hoverNpc->key);
+                else
+                    ui_toast(0, "Only admins (or whoever placed %s) can remove it.", hoverNpc->name);
+            }
         } else if (mouseIn && hoverNpc) {
             ui_outline(cell, hoverNpc->canManage ? UI_YELLOW : UI_CYAN);
             if (ui.pressed) {
@@ -404,7 +447,7 @@ void builder_renderMapLayer(void) {
                     B.managerKey = hoverNpc->key;
                     B.confirmRemove = 0;
                 } else {
-                    npcs_click(hoverNpc);
+                    ui_toast(0, "Only admins (or whoever placed %s) can change it.", hoverNpc->name);
                 }
             }
         }
@@ -494,7 +537,10 @@ static void npcItem(int i, UIListItem* out, void* ctx) {
     static char details[8][16];
     LibNpc* n = npcTypes_at(i);
     char* d = details[i % 8];
-    snprintf(d, 16, "lvl %d", n->level);
+    if (n->level > 0)
+        snprintf(d, 16, "lvl %d", n->level);
+    else
+        d[0] = '\0';
     out->label = n->name;
     out->detail = d;
     out->icon = npcTypes_texture(n->id);
@@ -504,10 +550,19 @@ static void idlePanel(SDL_Rect p) {
     ui_text(UI_FONT_BIG, p.x + 10, p.y + 8, UI_YELLOW, "Builder");
     ui_textWrapped(UI_FONT_SMALL, p.x + 10, p.y + 34, p.w - 20, UI_DIM,
                    "Anyone can build on blank chunks. Draw your own tiles and NPCs and give them dialogue.");
-    if (ui_button((SDL_Rect){p.x + 10, p.y + 92, p.w - 20, 30}, "Open Map Editor"))
-        builder_setEditing(1);
-    if (ui_button((SDL_Rect){p.x + 10, p.y + 128, p.w - 20, 26}, "World Map"))
-        worldMap_open();
+    if (ui_button((SDL_Rect){p.x + 10, p.y + 96, p.w - 20, 30}, "Open Map Editor"))
+        builder_openEditor(0);
+    if (ui_button((SDL_Rect){p.x + 10, p.y + 134, p.w - 20, 30}, "Open NPC Editor"))
+        builder_openEditor(1);
+}
+
+static void exitButton(SDL_Rect p, int y) {
+    if (ui_buttonEx((SDL_Rect){p.x + 6, y, p.w - 12, 22}, B.confirmExit ? "Discard edits and exit?" : "Exit Editor", 1, B.confirmExit)) {
+        if (B.dirty && !B.confirmExit)
+            B.confirmExit = 1;
+        else
+            builder_setEditing(0);
+    }
 }
 
 static void tilesPanel(SDL_Rect p) {
@@ -527,6 +582,16 @@ static void tilesPanel(SDL_Rect p) {
             B.tool = i;
     }
     y += 28;
+    ui_text(UI_FONT_SMALL, p.x + 8, y + 4, UI_DIM, "Brush");
+    for (int b = 1; b <= 3; b++) {
+        char label[8];
+        snprintf(label, sizeof(label), "%dx%d", b, b);
+        if (ui_buttonEx((SDL_Rect){p.x + 48 + (b - 1) * 44, y, 40, 20}, label, 1, B.brush == b)) {
+            B.brush = b;
+            B.tool = TOOL_PAINT;
+        }
+    }
+    y += 26;
     int half = (p.w - 12 - 4) / 2;
     if (ui_buttonEx((SDL_Rect){p.x + 6, y, half, 24}, B.saving ? "Saving..." : "Save", B.dirty && B.canEdit && !B.saving, B.dirty)) {
         B.saving = 1;
@@ -537,19 +602,15 @@ static void tilesPanel(SDL_Rect p) {
     y += 30;
     if (ui_button((SDL_Rect){p.x + 6, y, half, 24}, "Create Tile"))
         pixelEditor_open(PIXEL_TILE);
-    if (ui_button((SDL_Rect){p.x + 10 + half, y, half, 24}, "NPCs >")) {
-        B.mode = MODE_NPCS;
-        ui_dropListClose(&B.tileDrop);
-    }
+    LibTile* cur = tiles_get(B.tile);
+    if (ui_buttonEx((SDL_Rect){p.x + 10 + half, y, half, 24}, "Edit Tile", cur && mayEditThing(cur->creator), 0))
+        pixelEditor_openEdit(PIXEL_TILE, B.tile);
     y += 30;
-    if (ui_buttonEx((SDL_Rect){p.x + 6, y, p.w - 12, 22}, B.confirmExit ? "Discard edits and exit?" : "Exit Editor", 1, B.confirmExit)) {
-        if (B.dirty && !B.confirmExit)
-            B.confirmExit = 1;
-        else
-            builder_setEditing(0);
-    }
+    exitButton(p, y);
     if (!B.canEdit)
         ui_text(UI_FONT_SMALL, p.x + 8, p.y + p.h - 15, UI_RED, "Locked - you can still create tiles.");
+    else if (cur && !mayEditThing(cur->creator))
+        ui_text(UI_FONT_SMALL, p.x + 8, p.y + p.h - 15, UI_DIM, "Edit Tile: admins or its maker.");
 }
 
 static void npcsPanel(SDL_Rect p) {
@@ -559,24 +620,36 @@ static void npcsPanel(SDL_Rect p) {
     if (B.npcType < 0 && npcTypes_count() > 0)
         B.npcType = npcTypes_at(0)->id;
     int picked = ui_dropList(&B.npcDrop, drop, popup, npcTypes_count(), npcItem, NULL, npcTypes_indexOf(B.npcType), "Pick an NPC...");
-    if (picked >= 0)
+    if (picked >= 0) {
         B.npcType = npcTypes_at(picked)->id;
+        B.placing = B.canEdit;             /* picking one is ready to place right away */
+        B.deleting = 0;
+        if (!B.canEdit)
+            ui_toast(0, "You can't place NPCs in this chunk. Find a blank chunk to build on!");
+    }
     int y = p.y + 74;
-    if (ui_buttonEx((SDL_Rect){p.x + 6, y, p.w - 12, 26}, B.placing ? "Click a tile to place..." : "Spawn NPC",
-                    B.canEdit && B.npcType >= 0, B.placing))
+    if (ui_buttonEx((SDL_Rect){p.x + 6, y, p.w - 12, 26}, B.placing ? "Click the map to place it" : "Place NPC",
+                    B.canEdit && B.npcType >= 0, B.placing)) {
         B.placing = !B.placing;
+        B.deleting = 0;
+    }
     y += 32;
     int half = (p.w - 12 - 4) / 2;
     if (ui_button((SDL_Rect){p.x + 6, y, half, 24}, "Create NPC"))
         pixelEditor_open(PIXEL_NPC);
-    if (ui_button((SDL_Rect){p.x + 10 + half, y, half, 24}, "< Tiles")) {
-        B.mode = MODE_TILES;
+    LibNpc* cur = npcTypes_get(B.npcType);
+    if (ui_buttonEx((SDL_Rect){p.x + 10 + half, y, half, 24}, "Edit NPC", cur && mayEditThing(cur->creator), 0))
+        pixelEditor_openEdit(PIXEL_NPC, B.npcType);
+    y += 30;
+    if (ui_buttonEx((SDL_Rect){p.x + 6, y, p.w - 12, 24}, B.deleting ? "Click an NPC to remove it" : "Remove NPCs", 1, B.deleting)) {
+        B.deleting = !B.deleting;
         B.placing = 0;
-        ui_dropListClose(&B.npcDrop);
     }
     y += 30;
+    exitButton(p, y);
+    y += 28;
     ui_textWrapped(UI_FONT_SMALL, p.x + 8, y, p.w - 16, B.canEdit ? UI_DIM : UI_RED,
-                   B.canEdit ? "Click an NPC you placed to edit what it says or remove it."
+                   B.canEdit ? "Click an NPC you placed to edit what it says."
                              : "Locked chunk: you can't place NPCs here, but you can still create them.");
 }
 
@@ -584,13 +657,11 @@ static void npcsPanel(SDL_Rect p) {
 void builder_renderSettings(SDL_Rect area) {
     ui_claim(area);
     ui_text(UI_FONT_BIG, area.x + 10, area.y + 6, 0x101010ff, "Settings");
-    SDL_Rect p = {area.x + 4, area.y + 30, area.w - 8, PANEL_H};
+    SDL_Rect p = {area.x + 4, area.y + 30, area.w - 8, 246};
     ui_panel(p);
     int below = p.y + p.h + 8;
     if (ui_button((SDL_Rect){area.x + 10, below, area.w - 20, 26}, "Change appearance"))
         customize_open(0);
-    ui_textWrapped(UI_FONT_SMALL, area.x + 10, below + 34, area.w - 20, 0x383838ff,
-                   "Chat: type, then press Enter. Hover over a player to see their name.");
     if (!B.editing) {
         idlePanel(p);
         return;

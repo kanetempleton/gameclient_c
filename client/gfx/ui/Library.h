@@ -8,8 +8,12 @@
 typedef struct {
     int id;
     int walkable;
+    int slow;              /* slowness 0-9: stepping off takes 1+slow steps' time */
+    int dps;               /* damage per second while standing on it */
+    int swim;              /* water: uses up Cardio */
     int custom;
     char name[24];
+    char creator[13];      /* "-" for built-ins */
     SDL_Texture* tex;
     Uint32 avg;            /* average colour, for the world map */
     char* art;             /* custom tiles, once fetched */
@@ -24,6 +28,8 @@ typedef struct {
     int hp;
     int options[2];        /* talk, attack */
     int hasArt;
+    int wander;            /* walks around within this many tiles (0 = stays put) */
+    int cross;             /* can walk on tiles up to this slowness */
     char name[25];
     char creator[13];
     SDL_Texture* tex;
@@ -42,6 +48,7 @@ int tiles_indexOf(int id);
 SDL_Texture* tiles_texture(int id);   /* never NULL (placeholder while loading) */
 Uint32 tiles_avg(int id);
 int tiles_walkable(int id);
+int tiles_stepMs(int id);              /* how long a step off this tile takes */
 const char* tiles_art(int id);        /* custom tiles only; NULL until fetched */
 
 int npcTypes_count(void);

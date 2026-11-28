@@ -26,6 +26,7 @@ int builder_currentSection(void);
 void builder_renderMapLayer(void);       /* grid, painting, NPC clicks */
 void builder_renderOverlays(void);       /* popups and full-window tools, last */
 int builder_modalOpen(void);
+void builder_openEditor(int npcs);       /* 0: map editor, 1: NPC editor */
 void builder_selectTile(int id);
 void builder_selectNpcType(int id);
 int builder_takeDialogueRequest(int key); /* 1 if we asked for it to edit it */
@@ -53,6 +54,7 @@ void npcs_click(ScreenNpc* n);           /* talk / attack */
 /* ---- PixelEditor.c ---- */
 enum { PIXEL_TILE = 0, PIXEL_NPC = 1 };
 void pixelEditor_open(int kind);
+void pixelEditor_openEdit(int kind, int id);   /* edit an existing tile / NPC type */
 int pixelEditor_isOpen(void);
 void pixelEditor_render(void);
 void pixelEditor_onResult(int ok, const char* kind, int id, const char* msg);
@@ -74,6 +76,9 @@ void players_onHere(char** w, int n);    /* 533 id x y name look */
 void players_onGone(int id);             /* 534 id */
 void players_onChat(const char* name, const char* text);
 void players_setMyLook(const char* look);
+void players_setMyHealth(int hp, int maxHp);
+void players_onHit(char** w, int n);     /* 575 id damage hp maxhp */
+void players_onDied(void);               /* 576 */
 const char* players_myLook(void);
 void players_render(void);               /* sprites */
 void players_renderLabels(void);         /* chat above heads, hover names */
@@ -84,6 +89,8 @@ int players_at(int i, int* x, int* y);   /* 0 if the slot is empty */
 void walk_to(int wx, int wy);            /* world tile; does nothing if you can't stand there */
 void walk_toNpc(ScreenNpc* n);           /* walk next to it, then talk */
 void walk_stop(void);
+int walk_stepReady(void);                /* walking speed limit (slower in water) */
+void walk_noteStep(void);
 int walk_isActive(void);
 void walk_update(void);                  /* every frame */
 void walk_render(void);                  /* destination marker */

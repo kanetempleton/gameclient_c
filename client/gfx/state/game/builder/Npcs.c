@@ -87,7 +87,10 @@ void npcs_render(void) {
         if (!s->used || !inMyChunk(s->x, s->y))
             continue;
         char label[48];
-        snprintf(label, sizeof(label), "%s (lvl %d)", s->name, s->level);
+        if (s->level > 0)
+            snprintf(label, sizeof(label), "%s (lvl %d)", s->name, s->level);
+        else
+            snprintf(label, sizeof(label), "%s", s->name);     /* level 0: no level shown */
         int w = ui_textWidth(UI_FONT_SMALL, label);
         int x = TILE_SIZE * (s->x % MAP_WIDTH) + TILE_SIZE / 2 - w / 2;
         int y = TILE_SIZE * (s->y % MAP_HEIGHT) - 13;

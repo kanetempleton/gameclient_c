@@ -14,8 +14,12 @@ void net_resetQueues(void);
 void net_requestTileArt(int id);
 void net_requestNpcArt(int id);
 void net_saveChunk(int section, const char* mapData);
-void net_createTile(int walkable, const char* name, const char* art);
-void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art);
+/* props: walkable, slow %, damage per second, swim */
+void net_createTile(int walk, int slow, int dps, int swim, const char* name, const char* art);
+void net_createNpc(int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross);
+/* art NULL = keep the picture */
+void net_editTile(int id, int walk, int slow, int dps, int swim, const char* name, const char* art);
+void net_editNpc(int id, int level, int hp, int talk, int attack, const char* name, const char* art, int wander, int cross);
 void net_spawnNpc(int type, int x, int y, const char* dialogue);
 void net_removeNpc(int key);
 void net_setDialogue(int key, const char* dialogue);

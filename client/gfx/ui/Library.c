@@ -136,6 +136,13 @@ int tiles_walkable(int id) {
     return t == NULL ? 1 : t->walkable;
 }
 
+#define STEP_MS 145                      /* a little over the server's limit (140 ms) */
+int tiles_stepMs(int id) {
+    LibTile* t = tiles_get(id);
+    int slow = t ? t->slow : 0;
+    return STEP_MS * (1 + slow);          /* slowness N: N+1 times as long */
+}
+
 const char* tiles_art(int id) {
     LibTile* t = tiles_get(id);
     if (t == NULL || !t->custom)
@@ -155,9 +162,16 @@ void lib_onTileCatalog(char* payload) {
     static int nextOrder = 0;
     char* save = NULL;
     for (char* e = strtok_r(payload, "|", &save); e; e = strtok_r(NULL, "|", &save)) {
-        int id, walk, custom, off = 0;
-        if (sscanf(e, "%d,%d,%d,%n", &id, &walk, &custom, &off) < 3 || off == 0)
-            continue;
+        int id, walk, custom, slow = 0, dps = 0, swim = 0, off = 0;
+        char creator[16] = "-";
+        /* id,walk,custom,slow,dps,swim,creator,name (older servers: id,walk,custom,name) */
+        if (sscanf(e, "%d,%d,%d,%d,%d,%d,%15[^,],%n", &id, &walk, &custom, &slow, &dps, &swim, creator, &off) < 7 || off == 0) {
+            off = 0;
+            strcpy(creator, "-");
+            slow = dps = swim = 0;
+            if (sscanf(e, "%d,%d,%d,%n", &id, &walk, &custom, &off) < 3 || off == 0)
+                continue;
+        }
         LibTile* t = tiles_get(id);
         if (t == NULL) {
             if (numTiles >= MAX_LIB_TILES)
@@ -169,6 +183,17 @@ void lib_onTileCatalog(char* payload) {
         if (t->order == 0 || t->order == (1 << 30))
             t->order = ++nextOrder;
         t->walkable = walk;
+        t->slow = slow;
+        t->dps = dps;
+        t->swim = swim;
+        snprintf(t->creator, sizeof(t->creator), "%s", creator);
+        if (custom && !t->custom) {        /* an admin repainted a built-in: fetch its art */
+            if (t->tex)
+                SDL_DestroyTexture(t->tex);
+            t->tex = NULL;
+            t->requested = 0;
+            t->loadTried = 0;
+        }
         t->custom = custom;
         snprintf(t->name, sizeof(t->name), "%s", e + off);
     }
@@ -248,10 +273,15 @@ const char* npcTypes_art(int id) {
 void lib_onNpcCatalog(char* payload) {
     char* save = NULL;
     for (char* e = strtok_r(payload, "|", &save); e; e = strtok_r(NULL, "|", &save)) {
-        int id, lvl, hp, hasArt, off = 0;
+        int id, lvl, hp, hasArt, wander = 0, cross = 0, off = 0;
         char ops[3] = "00", creator[16] = "-";
-        if (sscanf(e, "%d,%d,%d,%2[01],%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, creator, &off) < 6 || off == 0)
-            continue;
+        /* id,lvl,hp,ops,hasArt,wander,cross,creator,name (older servers: no wander,cross) */
+        if (sscanf(e, "%d,%d,%d,%2[01],%d,%d,%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, &wander, &cross, creator, &off) < 8 || off == 0) {
+            off = 0;
+            wander = cross = 0;
+            if (sscanf(e, "%d,%d,%d,%2[01],%d,%15[^,],%n", &id, &lvl, &hp, ops, &hasArt, creator, &off) < 6 || off == 0)
+                continue;
+        }
         LibNpc* n = npcTypes_get(id);
         if (n == NULL) {
             if (numNpcs >= MAX_LIB_NPCS)
@@ -265,6 +295,8 @@ void lib_onNpcCatalog(char* payload) {
         n->options[0] = ops[0] == '1';
         n->options[1] = ops[1] == '1';
         n->hasArt = hasArt;
+        n->wander = wander;
+        n->cross = cross;
         snprintf(n->creator, sizeof(n->creator), "%s", creator);
         snprintf(n->name, sizeof(n->name), "%s", e + off);
     }
