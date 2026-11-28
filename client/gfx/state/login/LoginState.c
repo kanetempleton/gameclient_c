@@ -7,6 +7,7 @@
 #include "../../text/KeyboardConstants.h"
 #include "../../component/button.h"
 #include "../../GUI.h"
+#include "../../ui/UI.h"
 #include "../../../net/client.h"
 #include "../../../net/communication/Codes.h"
 #include <string.h>
@@ -147,6 +148,9 @@ void renderLoginState(LoginState* state, TTF_Font* font, SDL_Color color, int te
     SDL_RenderCopy(state->stateRenderer, state->usernameTexture, NULL, &usernameRect);
     SDL_RenderCopy(state->stateRenderer, state->passwordTexture, NULL, &passwordRect);
 
+    //on a phone, tapping a field opens the keyboard
+    ui_publishTextRects("110,236,440,50;110,308,440,50;");
+
     //a blinking cursor shows which field you're typing in
     if (*(state->substate) == 0 && (SDL_GetTicks() / 500) % 2 == 0) {
         int field = *(state->activeField);
@@ -165,10 +169,16 @@ void renderLoginState(LoginState* state, TTF_Font* font, SDL_Color color, int te
         "New here? A new username makes a new account.",
         "Passwords are stored hashed - nobody can read them.",
     };
+    static const char* helpTouch[4] = {            //phones: no Tab key
+        "Tap the username line and type your username.",
+        "Tap the password line, type it, then tap Enter.",
+        "New here? A new username makes a new account.",
+        "Passwords are stored hashed - nobody can read them.",
+    };
     if (help[0] == NULL) {
         SDL_Color Light = {230,230,230};
         for (int i = 0; i < 4; i++) {
-            SDL_Surface* hs = TTF_RenderText_Blended(font, helpText[i], Light);
+            SDL_Surface* hs = TTF_RenderText_Blended(font, ui_mobile ? helpTouch[i] : helpText[i], Light);
             if (hs == NULL)
                 continue;
             help[i] = SDL_CreateTextureFromSurface(state->stateRenderer, hs);

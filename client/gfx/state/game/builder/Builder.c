@@ -4,6 +4,7 @@
 #include "../../../ui/Library.h"
 #include "../../../ui/Items.h"
 #include "../../../../net/communication/BuilderNet.h"
+#include "../../../../net/communication/SendMessage.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,7 @@ static struct {
     int confirmExit;
     int brush;                         /* map paint size: 1, 2 or 3 tiles */
     int deleting;                      /* NPC editor: clicking an NPC removes it */
+    int npcMenuKey;                    /* touch: Talk / Attack menu for this NPC (0 = none) */
 } B;
 
 void builder_init(void) {
@@ -329,6 +331,83 @@ static void banner(void) {
 static void managerPopup(void);
 static void spawnPrompt(void);
 
+/* Arrows at the edge of the map, beside you, when you stand on an edge
+ * tile: tap (or click) one to step into the next chunk. Walking to an
+ * edge tile never crosses on its own. Returns 1 if it used the click. */
+static int edgeArrows(int mouseIn) {
+    int px = *(yourPlayer->absX), py = *(yourPlayer->absY);
+    if (px < 0 || py < 0)
+        return 0;
+    int lx = px % MAP_WIDTH, ly = py % MAP_HEIGHT;
+    int t = ui_mobile ? 18 : 14;           /* thicker for fingers */
+    struct { int on, dx, dy; SDL_Rect r; } a[4] = {
+        {lx == 0,              -1, 0, {0, ly * TILE_SIZE, t, TILE_SIZE}},
+        {lx == MAP_WIDTH - 1,   1, 0, {VIEW_W - t, ly * TILE_SIZE, t, TILE_SIZE}},
+        {ly == 0,               0, -1, {lx * TILE_SIZE, 0, TILE_SIZE, t}},
+        {ly == MAP_HEIGHT - 1,  0, 1, {lx * TILE_SIZE, VIEW_H - t, TILE_SIZE, t}},
+    };
+    int used = 0;
+    Uint32 phase = (SDL_GetTicks() / 120) % 8;
+    Uint32 pulse = 70 + 15 * (phase < 4 ? phase : 8 - phase);   /* gently pulsing, see-through */
+    for (int i = 0; i < 4; i++) {
+        int nx = px + a[i].dx, ny = py + a[i].dy;
+        if (!a[i].on || nx < 0 || ny < 0 || minimap_walkable(nx, ny) == 0)
+            continue;
+        SDL_Rect r = a[i].r;
+        int hot = mouseIn && ui_inRect(r, ui.mx, ui.my);
+        ui_fill(r, hot ? 0x000000b0 : (pulse & 0xff));
+        ui_outline(r, hot ? UI_YELLOW : 0xffffff90);
+        /* a chevron pointing out of the map */
+        int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        for (int k = 0; k < 3; k++) {
+            int s = 5 - k;
+            if (a[i].dx)
+                ui_line(cx - a[i].dx * 2 + a[i].dx * k, cy - s * 2, cx + a[i].dx * 3 + a[i].dx * k, cy, UI_YELLOW),
+                ui_line(cx + a[i].dx * 3 + a[i].dx * k, cy, cx - a[i].dx * 2 + a[i].dx * k, cy + s * 2, UI_YELLOW);
+            else
+                ui_line(cx - s * 2, cy - a[i].dy * 2 + a[i].dy * k, cx, cy + a[i].dy * 3 + a[i].dy * k, UI_YELLOW),
+                ui_line(cx, cy + a[i].dy * 3 + a[i].dy * k, cx + s * 2, cy - a[i].dy * 2 + a[i].dy * k, UI_YELLOW);
+        }
+        if (mouseIn && ui.pressed && ui_inRect(r, ui.mx, ui.my)) {
+            ui_eatClick();
+            used = 1;
+            walk_stop();
+            if (builder_allowMove(nx, ny) && walk_stepReady()) {
+                sendUpdatePlayerCoordinatesRequest(nx, ny);
+                walk_noteStep();
+            }
+        }
+    }
+    return used;
+}
+
+/* touch: an NPC you can both talk to and fight asks which */
+static void npcMenu(void) {
+    ScreenNpc* n = B.npcMenuKey ? npcs_get(B.npcMenuKey) : NULL;
+    if (n == NULL) {
+        B.npcMenuKey = 0;
+        return;
+    }
+    int sx = TILE_SIZE * (n->x % MAP_WIDTH), sy = TILE_SIZE * (n->y % MAP_HEIGHT);
+    SDL_Rect r = {sx + TILE_SIZE / 2 - 70, sy - 104, 140, 100};
+    if (r.y < 2) r.y = sy + TILE_SIZE + 4;
+    if (r.x < 2) r.x = 2;
+    if (r.x + r.w > VIEW_W - 2) r.x = VIEW_W - 2 - r.w;
+    ui_pushOverlay(r);
+    ui_panel(r);
+    ui_textCentered(UI_FONT_NORMAL, (SDL_Rect){r.x, r.y + 4, r.w, 18}, UI_YELLOW, n->name);
+    if (ui_button((SDL_Rect){r.x + 8, r.y + 26, r.w - 16, 30}, "Talk")) {
+        B.npcMenuKey = 0;
+        walk_toNpc(n, 0);
+    } else if (ui_button((SDL_Rect){r.x + 8, r.y + 62, r.w - 16, 30}, "Attack")) {
+        B.npcMenuKey = 0;
+        walk_toNpc(n, 1);
+    } else if (ui.pressed && !ui_inRect(r, ui.mx, ui.my)) {
+        B.npcMenuKey = 0;                  /* tapped elsewhere */
+    }
+    ui_popOverlay();
+}
+
 void builder_renderMapLayer(void) {
     SDL_Rect view = {0, 0, VIEW_W, VIEW_H};
     int mouseIn = ui_inRect(view, ui.mx, ui.my) && ui_hover(view) && !builder_modalOpen()
@@ -338,16 +417,21 @@ void builder_renderMapLayer(void) {
     if (!B.editing) {
         /* normal play: click a tile to walk there, an NPC to walk up and talk
            to it (or fight it), an item to pick it up. Right click attacks. */
-        if (mouseIn && (ui.pressed || ui.rightPressed) && cx < MAP_WIDTH && cy < MAP_HEIGHT) {
+        int arrowUsed = edgeArrows(mouseIn && !B.npcMenuKey);
+        if (!arrowUsed && !B.npcMenuKey && mouseIn && (ui.pressed || ui.rightPressed) && cx < MAP_WIDTH && cy < MAP_HEIGHT) {
             ScreenNpc* n = npcs_atTile(worldX(cx), worldY(cy));
             int item = ground_at(worldX(cx), worldY(cy));
             int right = ui.rightPressed;
             ui_eatClick();
             ui.rightPressed = 0;
-            if (n)
+            if (n && ui_mobile && n->options[0] && n->options[1] && !right)
+                B.npcMenuKey = n->key;             /* no right click on a phone: ask */
+            else if (n)
                 walk_toNpc(n, right || !n->options[0]);
             else if (item && !right)
                 walk_toGround(item);
+            else if (ui_mobile && players_tapAt(worldX(cx), worldY(cy)))
+                ;                                  /* tapped a player: show their name */
             else if (!right)
                 walk_to(worldX(cx), worldY(cy));
         }
@@ -704,6 +788,8 @@ void builder_renderOverlays(void) {
     if (B.editing) {
         spawnPrompt();
         managerPopup();
+    } else if (B.npcMenuKey) {
+        npcMenu();
     }
     dialogueBox_render();
     if (pixelEditor_isOpen())

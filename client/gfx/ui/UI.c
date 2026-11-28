@@ -6,9 +6,40 @@
 #include <strings.h>
 #include <ctype.h>
 #include <stdarg.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 
 UIState ui;
 SDL_Renderer* uiRenderer = NULL;
+int ui_mobile = 0;                     /* a phone or tablet (set by the web page) */
+
+/* Text fields drawn this frame. On the website the page opens the phone's
+ * keyboard when one of these is tapped (it can only do that inside the
+ * tap's own event handler, so it needs to know where they are). */
+#define MAX_TEXT_RECTS 24
+static SDL_Rect textRects[MAX_TEXT_RECTS];
+static int nTextRects = 0;
+
+/* Lists that scroll. On a touch screen, dragging inside one scrolls it
+ * (a tap without dragging still clicks). */
+#define MAX_SCROLLS 8
+static SDL_Rect scrolls[MAX_SCROLLS], prevScrolls[MAX_SCROLLS];
+static int nScrolls = 0, nPrevScrolls = 0;
+static struct {
+    int active, moved, startX, startY, lastY, accum;
+} drag;
+static int releaseHover = 0;           /* touch: nothing stays "hovered" after a tap */
+
+void ui_textRect(SDL_Rect r) {
+    if (nTextRects < MAX_TEXT_RECTS)
+        textRects[nTextRects++] = r;
+}
+
+void ui_scrollRegion(SDL_Rect r) {
+    if (nScrolls < MAX_SCROLLS)
+        scrolls[nScrolls++] = r;
+}
 
 /* events collected between frames */
 static UIState pend;
@@ -110,10 +141,30 @@ int ui_handleEvent(SDL_Event* e) {
         case SDL_MOUSEMOTION:
             pend.mx = e->motion.x;
             pend.my = e->motion.y;
+            if (drag.active) {                 /* touch-drag scrolling a list */
+                if (abs(e->motion.y - drag.startY) > 8 || abs(e->motion.x - drag.startX) > 8)
+                    drag.moved = 1;
+                drag.accum += e->motion.y - drag.lastY;
+                drag.lastY = e->motion.y;
+                while (drag.accum >= 20) { pend.wheel++; drag.accum -= 20; }
+                while (drag.accum <= -20) { pend.wheel--; drag.accum += 20; }
+                return 1;
+            }
             return ui.modalOpen;
         case SDL_MOUSEBUTTONDOWN:
             pend.mx = e->button.x;
             pend.my = e->button.y;
+            releaseHover = 0;
+            if (e->button.button == SDL_BUTTON_LEFT && ui_mobile &&
+                inList(prevScrolls, nPrevScrolls, e->button.x, e->button.y)) {
+                /* wait: a drag scrolls, a tap clicks when the finger lifts */
+                drag.active = 1;
+                drag.moved = 0;
+                drag.accum = 0;
+                drag.startX = e->button.x;
+                drag.startY = drag.lastY = e->button.y;
+                return 1;
+            }
             if (e->button.button == SDL_BUTTON_LEFT) {
                 pend.pressed = 1;
                 pend.down = 1;
@@ -123,6 +174,18 @@ int ui_handleEvent(SDL_Event* e) {
             }
             return uiOwns(e->button.x, e->button.y);
         case SDL_MOUSEBUTTONUP:
+            if (ui_mobile)
+                releaseHover = 2;              /* after this tap is handled */
+            if (e->button.button == SDL_BUTTON_LEFT && drag.active) {
+                drag.active = 0;
+                if (!drag.moved) {             /* it was a tap after all */
+                    pend.mx = drag.startX;
+                    pend.my = drag.startY;
+                    pend.pressed = 1;
+                    pend.released = 1;
+                }
+                return 1;
+            }
             if (e->button.button == SDL_BUTTON_LEFT) {
                 pend.down = 0;
                 pend.released = 1;
@@ -177,9 +240,82 @@ void ui_beginFrame(void) {
     nClaims = 0;
     nOverlays = 0;
     layer = 0;
+    nTextRects = 0;
+    nScrolls = 0;
+    if (releaseHover && --releaseHover == 0 && !pend.down) {
+        pend.mx = pend.my = -1000;             /* the finger lifted: stop hovering */
+        if (!ui.pressed) ui.mx = ui.my = -1000;
+    }
+}
+
+static char lastPublished[1024];
+
+/* the login screen draws its own fields; it tells the page here */
+void ui_publishTextRects(const char* rects) {
+#ifdef __EMSCRIPTEN__
+    if (strcmp(rects, lastPublished) == 0)
+        return;
+    snprintf(lastPublished, sizeof(lastPublished), "%s", rects);
+    EM_ASM({ window.gameTextRects = UTF8ToString($0); }, rects);
+#else
+    (void)rects;
+#endif
+}
+
+static void publishTextRects(void) {
+#ifdef __EMSCRIPTEN__
+    char now[1024];
+    int len = 0;
+    now[0] = '\0';
+    for (int i = 0; i < nTextRects && len < (int)sizeof(now) - 40; i++)
+        len += snprintf(now + len, sizeof(now) - len, "%d,%d,%d,%d;", textRects[i].x, textRects[i].y, textRects[i].w, textRects[i].h);
+    ui_publishTextRects(now);
+#endif
+}
+
+/* The page's hidden text box (the phone keyboard types into it) queues
+ * what was typed; here it becomes ordinary key and text events. */
+void ui_pollWebInput(void) {
+#ifdef __EMSCRIPTEN__
+    for (int guard = 0; guard < 64; guard++) {
+        int c = EM_ASM_INT({
+            var q = window.gameInputQueue;
+            return (q && q.length) ? q.shift() : 0;
+        });
+        if (c == 0)
+            break;
+        SDL_Event ev;
+        memset(&ev, 0, sizeof(ev));
+        if (c < 0) {                       /* -13 Enter, -8 Backspace */
+            ev.type = SDL_KEYDOWN;
+            ev.key.keysym.sym = c == -13 ? SDLK_RETURN : SDLK_BACKSPACE;
+            SDL_PushEvent(&ev);
+            continue;
+        }
+        if (c < 32 || c > 126)
+            continue;
+        ev.type = SDL_KEYDOWN;             /* the login screen reads keys */
+        ev.key.keysym.sym = tolower(c);
+        SDL_PushEvent(&ev);
+        SDL_Event t;
+        memset(&t, 0, sizeof(t));
+        t.type = SDL_TEXTINPUT;            /* everything else reads text */
+        t.text.text[0] = (char)c;
+        SDL_PushEvent(&t);
+    }
+#endif
+}
+
+void ui_detectMobile(void) {
+#ifdef __EMSCRIPTEN__
+    ui_mobile = EM_ASM_INT({ return window.gameMobile ? 1 : 0; });
+#endif
 }
 
 void ui_endFrame(void) {
+    publishTextRects();
+    memcpy(prevScrolls, scrolls, sizeof(SDL_Rect) * nScrolls);
+    nPrevScrolls = nScrolls;
     memcpy(prevClaims, claims, sizeof(SDL_Rect) * nClaims);
     nPrevClaims = nClaims;
     nPrevOverlays = 0;
@@ -426,6 +562,7 @@ static void caret(int x, int y, int h) {
 
 int ui_textField(SDL_Rect r, char* buf, int cap, int filter, const char* placeholder) {
     ui_claim(r);
+    ui_textRect(r);
     int focused = ui.focus == buf;
     if (ui_clicked(r)) {
         ui.focus = buf;
@@ -569,6 +706,8 @@ int ui_dropList(UIDropList* d, SDL_Rect anchor, SDL_Rect popup, int count, UILis
     ui_pushOverlay(popup);
     ui_panel(popup);
     SDL_Rect filterRect = {popup.x + 4, popup.y + 4, popup.w - 8, 22};
+    ui_textRect(filterRect);
+    ui_scrollRegion((SDL_Rect){popup.x, popup.y + 30, popup.w, popup.h - 30});
     ui_fill(filterRect, UI_FIELD);
     ui_outline(filterRect, 0x777777ff);
     int enter = ui.keyEnter;              /* Enter picks the top match */

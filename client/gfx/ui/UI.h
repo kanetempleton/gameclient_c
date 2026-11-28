@@ -120,4 +120,12 @@ void ui_toast(int ok, const char* fmt, ...);
 void ui_renderToast(SDL_Rect area);
 
 SDL_Texture* ui_loadTexture(const char* path);
+
+/* phones and tablets */
+extern int ui_mobile;
+void ui_textRect(SDL_Rect r);          /* a tap here should open the on-screen keyboard */
+void ui_scrollRegion(SDL_Rect r);      /* dragging here scrolls (touch) */
+void ui_publishTextRects(const char* rects);   /* "x,y,w,h;..." (login screen) */
+void ui_pollWebInput(void);            /* typing from the phone keyboard */
+void ui_detectMobile(void);
 #endif

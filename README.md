@@ -22,7 +22,7 @@ The server is in [gameserver_c](https://github.com/kanetempleton/gameserver_c).
 | | |
 |--|--|
 | Log in | type a username, press **Tab** or **Enter**, type a password, press **Enter**. A new username creates an account, and you design your character before you start. |
-| Move | arrow keys, or click where you want to go. Your character finds a way around walls, or gets as close as it can. |
+| Move | arrow keys, or click where you want to go. Your character finds a way around walls, or gets as close as it can. At the edge of the map, click the yellow arrow beside you to step into the next area. |
 | Chat | type, then **Enter**. Players in the same chunk see it in the chat box and in yellow above your head. |
 | See who someone is | hover the mouse over them |
 | Talk to an NPC | click it. You walk up to it first. |
@@ -40,7 +40,7 @@ The icons at the top right open these tabs:
 | Sword | **Combat Options:** Punch or Kick, and how fighting works |
 | Sack | **Inventory:** 40 slots. Everyone starts with $25. Click an item to wear or wield it. |
 | Helmet | **Equipment:** head, torso, legs, feet, hands, weapon and shield slots, and your damage, accuracy and DEF bonuses. Click a worn item to take it off. |
-| Graph | **Stats:** level and XP, health, power and Cardio. Click a stat to see what it does. Each level gives a point to spend on Power (hit harder) or Health (live longer). |
+| Graph | **Stats:** level and XP, health, power and Cardio. Click a stat to see what it does. When you level up, click the skill you want to raise: Health (live longer), Power (hit harder) or Cardio (swim longer). |
 | Book | **Quest Book:** red = not started, yellow = started, green = done |
 | Map | the world map |
 | Chat bubble | **Messages:** private messages. Click **Message player** and type a name, or click a conversation. Unread messages show as a red badge. |
@@ -48,6 +48,16 @@ The icons at the top right open these tabs:
 | Wrench | **Settings:** the map editor and **Change appearance** |
 | "i" | **Information:** your account, change your password, and the game version |
 | Exit | **Log out** |
+
+### On a phone
+
+The website version detects phones and tablets and switches to touch controls:
+
+- **Moving:** tap to walk, and tap the yellow edge arrows to change area.
+- **Typing:** tap the chat box, or any text box, to bring up the keyboard.
+- **NPCs:** tapping an NPC that can both talk and fight asks which you want.
+- **Players:** tapping a player shows their name.
+- **Lists:** drag to scroll.
 
 ### Building
 
@@ -154,3 +164,4 @@ In 2026 I brought it back:
   - a character creator: body, skin, hair, shirt, legs and colours, drawn in layers
   - items, equipment, combat, XP, and a tutorial quest
   - chat above heads, names on hover, a minimap, private messages and the menu tabs
+  - touch controls and an on-screen keyboard for phones

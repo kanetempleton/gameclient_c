@@ -80,6 +80,7 @@ void loadGUIWindow(GUI * me) {
     Main_Renderer = SDL_CreateRenderer(Main_Window, -1, SDL_RENDERER_ACCELERATED);
 
     ui_init(Main_Renderer);
+    ui_detectMobile();
     lib_init(Main_Renderer);
     builder_init();
     initPlayer(yourPlayer,Main_Renderer);
@@ -129,6 +130,7 @@ void loadGUIWindow(GUI * me) {
 
         SDL_RenderPresent(Main_Renderer);
         SDL_PumpEvents();
+        ui_pollWebInput();                   //the phone keyboard (website only)
         //pthread_mutex_unlock(&guiLock);
 
         while( SDL_PollEvent( &e ) != 0 ) {

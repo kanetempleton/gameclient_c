@@ -34,6 +34,8 @@ static Uint32 myChatAt;
 static int myHp = 10, myMaxHp = 10;
 static Uint32 diedAt;
 static int myWeapon, myHead;
+static int tappedId = -1;                /* touch: tapped player shows their name */
+static Uint32 tappedAt;
 static Uint32 myCombatAt, mySwingAt;
 static int mySwingDx, mySwingDy;
 #define BAR_MS 4000                      /* health bars stay this long after a fight */
@@ -103,6 +105,18 @@ void players_onHere(char** w, int n) {
     s->weapon = s->head = 0;
     if (n > 8)
         sscanf(w[8], "%d,%d", &s->weapon, &s->head);
+}
+
+/* touch screens have no hover: tapping a player shows their name */
+int players_tapAt(int x, int y) {
+    for (int i = 0; i < MAX_OTHERS; i++) {
+        if (others[i].used && others[i].x == x && others[i].y == y) {
+            tappedId = others[i].id;
+            tappedAt = SDL_GetTicks();
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void players_setMyWorn(int weapon, int head) {
@@ -409,7 +423,8 @@ void players_renderLabels(void) {
             healthBar(r, s->hp, s->maxHp);
         hitsplat_draw(0, s->id, r);
         int used = chatVisible(s->chat, s->chatAt) ? label(r, s->chat, UI_YELLOW, 6) : 0;
-        if (s->x % MAP_WIDTH == hoverX && s->y % MAP_HEIGHT == hoverY)
+        int tapped = s->id == tappedId && SDL_GetTicks() - tappedAt < 3000;
+        if ((s->x % MAP_WIDTH == hoverX && s->y % MAP_HEIGHT == hoverY) || tapped)
             label(r, s->name, UI_TEXT, 6 + used);
     }
     if (*(yourPlayer->absX) >= 0) {

@@ -86,6 +86,7 @@ void players_setMyWorn(int weapon, int head);
 void players_inCombat(int id);           /* shows their health bar for a while */
 void players_swing(int id, int tx, int ty);
 int players_position(int id, int* x, int* y);
+int players_tapAt(int x, int y);         /* touch: show that player's name */
 void hitsplat_add(int kind, int id, int amount);   /* kind 0 player, 1 NPC; 0 = a miss */
 void hitsplat_draw(int kind, int id, SDL_Rect tile);
 void healthbar_draw(SDL_Rect tile, int hp, int maxHp);
@@ -126,6 +127,7 @@ void customize_render(void);
 void minimap_onData(char** w, int n);
 void minimap_request(void);
 void minimap_reset(void);
+int minimap_walkable(int x, int y);      /* -1 if unknown */
 void minimap_render(SDL_Rect area);
 
 /* ---- Tabs.c: the HUD menus ---- */

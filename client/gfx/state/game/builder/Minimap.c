@@ -93,6 +93,19 @@ static void buildTexture(MiniChunk* c, const char* key) {
     snprintf(c->texKey, sizeof(c->texKey), "%s", key);
 }
 
+/* is the tile at world (x, y) walkable? -1 if we don't know (yet) */
+int minimap_walkable(int x, int y) {
+    int sec = computeMapDataSection(x, y);
+    for (int i = 0; i < 9; i++) {
+        if (grid[i].section == sec && centerSection == computeMapDataSection(*(yourPlayer->absX), *(yourPlayer->absY))) {
+            if (!grid[i].has)
+                return 1;                  /* blank chunk: empty ground */
+            return tiles_walkable(grid[i].tiles[(y % MAP_HEIGHT) * MAP_WIDTH + x % MAP_WIDTH]);
+        }
+    }
+    return -1;
+}
+
 void minimap_render(SDL_Rect area) {
     ui_claim(area);
     ui_panel(area);

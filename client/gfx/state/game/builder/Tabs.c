@@ -108,8 +108,10 @@ static void combatTab(SDL_Rect r) {
             T.attackStyle = i;
     }
     ui_textWrapped(UI_FONT_SMALL, r.x + 10, r.y + 170, r.w - 20, T_DIM,
-                   "To fight, click a creature that can't talk, or right click any creature you can attack. "
-                   "Stand next to it and you'll keep hitting it until one of you wins. Walk away to stop.");
+                   ui_mobile ? "To fight, tap a creature (if it can also talk, pick Attack). You'll walk up and keep "
+                               "hitting it until one of you wins. Walk away to stop."
+                             : "To fight, click a creature that can't talk, or right click any creature you can attack. "
+                               "Stand next to it and you'll keep hitting it until one of you wins. Walk away to stop.");
 }
 
 /* ---------------- inventory ---------------- */
@@ -304,13 +306,20 @@ static int statRow(SDL_Rect r, int y, int index, const char* text, int value, in
         ui_fill((SDL_Rect){bar.x, bar.y, w, bar.h}, color);
         ui_outline(bar, 0x000000ff);
     }
-    if (ui_clicked(b))
-        statInfo = statInfo == index ? -1 : index;
+    if (ui_clicked(b)) {
+        static const char* skillOf[4] = {NULL, "health", "power", "cardio"};
+        if (skillPoints > 0 && skillOf[index])
+            net_chooseSkill(skillOf[index]);   /* level up: the skill you click goes up */
+        else
+            statInfo = statInfo == index ? -1 : index;
+    }
+    if (skillPoints > 0 && index > 0)
+        ui_outline((SDL_Rect){b.x - 1, b.y - 1, b.w + 2, b.h + 2}, 0xffe600ff);
     return b.h + 4;
 }
 
 static const char* statHelp[4] = {
-    "Your level goes up as you earn XP in fights. Each new level gives you a skill point to spend on Power or Health.",
+    "Your level goes up as you earn XP in fights. Each new level lets you level up a skill of your choice.",
     "How much damage you can take. It comes back slowly when you're safe. At 0 you die and go back to the start.",
     "How hard you hit. Higher Power means bigger hits and better accuracy.",
     "Cardio is your breath. It runs down while you swim; when it hits 0 you start to drown.",
@@ -334,17 +343,13 @@ static void statsTab(SDL_Rect r) {
     if (statInfo >= 0)                    /* only when you've clicked a stat */
         ui_textWrapped(UI_FONT_SMALL, r.x + 10, y + 2, r.w - 20, T_TEXT, statHelp[statInfo]);
     if (skillPoints > 0) {
-        SDL_Rect pick = {r.x + 6, r.y + r.h - 62, r.w - 12, 58};
+        SDL_Rect pick = {r.x + 6, r.y + r.h - 44, r.w - 12, 40};
         ui_fill(pick, 0xfff3a0ff);
         ui_outline(pick, 0x7a5a00ff);
-        char head[48];
-        snprintf(head, sizeof(head), skillPoints > 1 ? "Level up! Pick a skill (%d left):" : "Level up! Pick a skill:", skillPoints);
+        char head[64];
+        snprintf(head, sizeof(head), skillPoints > 1 ? "Level up! (%d points)" : "Level up!", skillPoints);
         ui_text(UI_FONT_SMALL, pick.x + 6, pick.y + 4, 0x3a2a00ff, head);
-        int half = (pick.w - 18) / 2;
-        if (ui_button((SDL_Rect){pick.x + 6, pick.y + 24, half, 26}, "Power"))
-            net_chooseSkill("power");
-        if (ui_button((SDL_Rect){pick.x + 12 + half, pick.y + 24, half, 26}, "Health"))
-            net_chooseSkill("health");
+        ui_text(UI_FONT_SMALL, pick.x + 6, pick.y + 20, 0x3a2a00ff, "Click on the skill you want to level up.");
     }
 }
 
@@ -359,12 +364,13 @@ void tabs_onQuest(int quest, int state) {
 
 static void questsTab(SDL_Rect r) {
     int st = questState[0];
-    Uint32 col = st == 0 ? T_RED : st == 1 ? 0xa08000ff : 0x107a10ff;   /* red, yellow, green */
+    Uint32 col = st == 0 ? T_RED : st == 1 ? 0xffe600ff : 0x107a10ff;   /* red, yellow, green */
     if (T.questView == 0) {
         title(r, "Quest Book");
         SDL_Rect row = {r.x + 10, r.y + 40, r.w - 20, 20};
         ui_claim(row);
         int h = ui_hover(row);
+        ui_text(UI_FONT_NORMAL, row.x + 5, row.y + 3, 0x000000c0, "Tutorial");   /* shadow: yellow stays readable */
         ui_text(UI_FONT_NORMAL, row.x + 4, row.y + 2, col, "Tutorial");
         if (h)
             ui_line(row.x + 4, row.y + 17, row.x + 4 + ui_textWidth(UI_FONT_NORMAL, "Tutorial"), row.y + 17, col);
@@ -374,6 +380,7 @@ static void questsTab(SDL_Rect r) {
     } else {
         if (ui_button((SDL_Rect){r.x + 8, r.y + 8, 28, 24}, "<"))
             T.questView = 0;
+        ui_text(UI_FONT_BIG, r.x + 45, r.y + 9, 0x000000c0, "Tutorial");
         ui_text(UI_FONT_BIG, r.x + 44, r.y + 8, col, "Tutorial");
         const char* text = st == 0 ? "Speak to the Tour Guide to begin this quest."
                          : st == 1 ? "The Tour Guide gave me a sword and asked me to defeat the raccoon in the chunk "
@@ -551,6 +558,7 @@ static void messagesList(SDL_Rect r) {
         return;
     }
     int rowH = 34, rows = list.h / rowH;
+    ui_scrollRegion(list);
     if (ui_hover(list) && ui.wheel) {
         T.listScroll -= ui.wheel;
         ui.wheel = 0;
@@ -650,6 +658,7 @@ static void messagesConvo(SDL_Rect r) {
     }
     int lh = ui_fontHeight(UI_FONT_SMALL) + 1;
     int rows = (view.h - 8) / lh;
+    ui_scrollRegion(view);
     if (ui_hover(view) && ui.wheel) {
         T.msgScroll += ui.wheel;
         ui.wheel = 0;

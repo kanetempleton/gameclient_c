@@ -138,6 +138,10 @@ void npcs_render(void) {
         }
         SDL_RenderCopy(uiRenderer, npcTypes_texture(s->type), NULL, &r);
     }
+}
+
+/* names (drawn over players), health bars (only during a fight) and hitsplats */
+void npcs_renderLabels(void) {
     /* names on top of all NPCs, kept inside the map area */
     for (int i = 0; i < MAX_SCREEN_NPCS; i++) {
         ScreenNpc* s = &list[i];
@@ -159,10 +163,7 @@ void npcs_render(void) {
         ui_text(UI_FONT_SMALL, x + 1, y + 1, 0x000000ff, label);
         ui_text(UI_FONT_SMALL, x, y, UI_CYAN, label);
     }
-}
 
-/* health bars (only during a fight) and hitsplats */
-void npcs_renderLabels(void) {
     for (int i = 0; i < MAX_SCREEN_NPCS; i++) {
         ScreenNpc* s = &list[i];
         if (!s->used || !inMyChunk(s->x, s->y))

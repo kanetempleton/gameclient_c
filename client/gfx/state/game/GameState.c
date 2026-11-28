@@ -57,6 +57,8 @@ void renderGameState(GameState* gs) {
     npcs_renderLabels();                     //NPC health bars and hitsplats
     players_renderLabels();                  //chat above heads, hover names, health
     renderInfoBox(gameInfoBox,gs->stateRenderer);
+    if (!dialogueBox_isOpen() && !builder_modalOpen())
+        ui_textRect((SDL_Rect){0,CHATBOX_Y,VIEW_W,576-CHATBOX_Y}); //phones: tap the chat to type
     minimap_render((SDL_Rect){PANEL_X,PANEL_Y,PANEL_W,PANEL_H});
     renderHUD(gs->gameHUD,gs->stateRenderer);//icons and the open tab (its drop-downs can spill over the rest)
     builder_renderOverlays();                //dialogue box, popups, editors, world map
